@@ -1,0 +1,1064 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ドッジボール審判 一問一答</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&display=swap');
+*{box-sizing:border-box;margin:0;padding:0;}
+body{background:#0a0a0a;color:#fff;font-family:'Noto Sans JP',sans-serif;min-height:100vh;}
+
+/* スタート画面 */
+#start-screen{position:fixed;inset:0;background:#0a0a0a;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;z-index:100;}
+#start-screen h1{font-size:2rem;color:#f4a261;text-align:center;}
+#start-screen p{color:#aaa;text-align:center;max-width:400px;line-height:1.6;}
+#start-btn{background:#f4a261;color:#000;border:none;padding:14px 40px;font-size:1.1rem;font-weight:700;border-radius:8px;cursor:pointer;}
+#start-btn:hover{background:#e08c4a;}
+
+/* メイン */
+#main{max-width:700px;margin:0 auto;padding:12px;}
+#score-bar{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:#1a1a1a;border-radius:8px;margin-bottom:10px;font-size:0.9rem;position:sticky;top:0;z-index:150;}
+#score-bar span{color:#f4a261;font-weight:700;}
+
+/* コートSVG */
+#court-wrap{width:100%;margin-bottom:12px;border-radius:8px;overflow:hidden;border:2px solid #333;}
+#court-wrap svg{display:block;width:100%;}
+#referee-panel{display:none;width:100%;margin-bottom:12px;border-radius:8px;border:2px solid #f4a261;background:#1a1200;box-sizing:border-box;padding:28px 16px;text-align:center;}
+#referee-panel .ref-icon{font-size:4rem;margin-bottom:8px;}
+#referee-panel .ref-label{color:#f4a261;font-size:0.85rem;font-weight:700;letter-spacing:0.05em;}
+
+/* シナリオ */
+#scenario-box{background:#1a1a1a;border-radius:8px;padding:14px;margin-bottom:10px;}
+#scenario-label{font-size:0.75rem;color:#f4a261;font-weight:700;margin-bottom:6px;}
+#scenario-text{line-height:1.7;font-size:0.95rem;}
+
+/* 選択肢 */
+#choices{display:grid;gap:8px;margin-bottom:10px;}
+.choice-btn{background:#1e2a38;border:2px solid #2a3a4a;color:#fff;padding:10px 14px;border-radius:8px;cursor:pointer;text-align:left;font-size:0.82rem;line-height:1.5;word-break:break-all;white-space:normal;overflow:visible;transition:all 0.15s;width:100%;}
+.choice-btn:hover{border-color:#f4a261;background:#243040;}
+.choice-btn.correct{border-color:#2ec4b6;background:#0d2e2b;}
+.choice-btn.wrong{border-color:#e63946;background:#2e0d10;}
+
+/* 正誤バナー（画面上部固定） */
+#result-banner{display:none;position:fixed;top:0;left:0;right:0;z-index:200;padding:14px 20px;text-align:center;font-size:1.3rem;font-weight:900;letter-spacing:0.05em;box-shadow:0 2px 12px rgba(0,0,0,0.5);}
+#result-banner.correct-banner{background:#0d6e62;color:#2effd8;}
+#result-banner.wrong-banner{background:#6e0d14;color:#ff6b6b;}
+#result-banner .banner-sub{font-size:0.75rem;font-weight:400;margin-top:2px;opacity:0.85;}
+
+/* 解説 */
+#result-panel{display:none;background:#111;border-radius:8px;padding:14px;margin-bottom:10px;border-left:4px solid #f4a261;}
+#result-panel.correct-panel{border-left-color:#2ec4b6;}
+#result-panel.wrong-panel{border-left-color:#e63946;}
+#result-title{font-weight:700;margin-bottom:6px;font-size:1rem;}
+#result-rule{font-size:0.8rem;color:#f4a261;margin-bottom:6px;}
+#result-explain{font-size:0.88rem;line-height:1.7;color:#ccc;}
+
+#next-btn{display:none;width:100%;background:#f4a261;color:#000;border:none;padding:12px;border-radius:8px;font-weight:700;font-size:1rem;cursor:pointer;}
+#next-btn:hover{background:#e08c4a;}
+</style>
+</head>
+<body>
+
+<div id="start-screen">
+  <h1>🏐 ドッジボール審判<br>一問一答</h1>
+  <p>日本ドッジボール協会（JDBA）公式ルールに基づく審判判定トレーニングです。シナリオを読んで正しい判定を選んでください。</p>
+  <button id="start-btn" onclick="startGame()">スタート</button>
+</div>
+
+<div id="result-banner">
+  <div id="banner-text"></div>
+  <div class="banner-sub" id="banner-sub"></div>
+</div>
+
+<div id="main">
+  <div id="score-bar">
+    <div>問題 <span id="q-num">-</span> / <span id="q-total">20</span></div>
+    <div>正解 <span id="q-score">0</span></div>
+  </div>
+
+  <div id="court-wrap">
+    <svg id="court-svg" viewBox="0 0 600 400" xmlns="http://www.w3.org/2000/svg" style="display:block;width:100%;">
+
+  <!-- 黄：全体ベース -->
+  <rect x="0" y="0" width="600" height="400" fill="#c8950f"/>
+
+  <!-- 赤：右チーム外野縦 x=1,y=5,w=4,h=10 （青左辺に接、外側に黄色1m） -->
+  <rect x="20" y="100" width="80" height="200" fill="#c0392b"/>
+  <!-- 赤：右チーム外野上 x=1,y=15,w=9,h=4 （青上辺に接、外側に黄色1m） -->
+  <rect x="20" y="20" width="180" height="80" fill="#c0392b"/>
+  <!-- 赤：右チーム外野下 x=1,y=1,w=9,h=4 （青下辺に接、外側に黄色1m） -->
+  <rect x="20" y="300" width="180" height="80" fill="#c0392b"/>
+
+  <!-- 赤：左チーム外野縦 x=25,y=5,w=4,h=10 （青右辺に接、外側に黄色1m） -->
+  <rect x="500" y="100" width="80" height="200" fill="#c0392b"/>
+  <!-- 赤：左チーム外野上 x=20,y=15,w=9,h=4 （青上辺に接、外側に黄色1m） -->
+  <rect x="400" y="20" width="180" height="80" fill="#c0392b"/>
+  <!-- 赤：左チーム外野下 x=20,y=1,w=9,h=4 （青下辺に接、外側に黄色1m） -->
+  <rect x="400" y="300" width="180" height="80" fill="#c0392b"/>
+
+  <!-- 青：内野 x=5,y=5,w=20,h=10 -->
+  <rect x="100" y="100" width="400" height="200" fill="#1a78d4"/>
+  <!-- 濃青：左チーム内野 左半分 -->
+  <rect x="100" y="100" width="200" height="200" fill="#1565c0"/>
+
+  <!-- センターライン -->
+  <line x1="300" y1="100" x2="300" y2="300" stroke="white" stroke-width="3"/>
+
+  <!-- 内野枠 -->
+  <rect x="100" y="100" width="400" height="200" fill="none" stroke="white" stroke-width="2"/>
+
+  <!-- センターサークル -->
+  <circle cx="300" cy="200" r="30" fill="none" stroke="rgba(255,255,255,0.7)" stroke-width="2"/>
+
+  <!-- ラベル -->
+  <text x="200" y="200" text-anchor="middle" dominant-baseline="middle" fill="rgba(255,255,255,0.6)" font-size="13" font-family="sans-serif" font-weight="bold">左チーム内野</text>
+  <text x="400" y="200" text-anchor="middle" dominant-baseline="middle" fill="rgba(255,255,255,0.6)" font-size="13" font-family="sans-serif" font-weight="bold">右チーム内野</text>
+  <text x="50.0" y="200" text-anchor="middle" dominant-baseline="middle" fill="rgba(255,230,230,0.9)" font-size="10" font-family="sans-serif" font-weight="bold">右チーム外野</text>
+  <text x="550.0" y="200" text-anchor="middle" dominant-baseline="middle" fill="rgba(255,230,230,0.9)" font-size="10" font-family="sans-serif" font-weight="bold">左チーム外野</text>
+
+  <!-- 主審マーカー -->
+  <circle cx="300" cy="50.0" r="14" fill="#f4a261" stroke="white" stroke-width="2"/>
+  <text x="300" y="50.0" text-anchor="middle" dominant-baseline="middle" fill="#000" font-size="12" font-weight="bold" font-family="sans-serif">主</text>
+
+  <!-- 副審マーカー -->
+  <circle cx="300" cy="350.0" r="11" fill="#90e0ef" stroke="white" stroke-width="1.5"/>
+  <text x="300" y="350.0" text-anchor="middle" dominant-baseline="middle" fill="#000" font-size="10" font-weight="bold" font-family="sans-serif">副</text>
+
+  <!-- プレイヤー用レイヤー -->
+  <g id="players-layer"></g>
+</svg>
+  </div>
+
+  <div id="referee-panel">
+    <div class="ref-icon" id="ref-icon">🏁</div>
+    <div class="ref-label" id="ref-label">審判の動作・手順・コール</div>
+  </div>
+
+  <div id="scenario-box">
+    <div id="scenario-label">📋 シナリオ</div>
+    <div id="scenario-text">ゲーム開始をクリックしてください</div>
+  </div>
+
+  <div id="choices"></div>
+
+  <div id="result-panel">
+    <div id="result-title"></div>
+    <div id="result-rule"></div>
+    <div id="result-explain"></div>
+  </div>
+
+  <button id="next-btn" onclick="nextScenario()">次の問題へ →</button>
+</div>
+
+<div id="result-screen" style="display:none;position:fixed;inset:0;background:#0a0a0a;overflow-y:auto;z-index:100;padding:24px 16px;box-sizing:border-box;">
+  <h2 style="color:#f4a261;text-align:center;font-size:1.6rem;margin-bottom:8px;">📊 結果発表</h2>
+  <div id="result-score-display" style="text-align:center;font-size:2.2rem;font-weight:700;color:#fff;margin-bottom:4px;"></div>
+  <div id="result-rank" style="text-align:center;font-size:1.1rem;margin-bottom:20px;"></div>
+  <div id="result-list" style="max-width:600px;margin:0 auto 24px;display:flex;flex-direction:column;gap:8px;"></div>
+  <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;max-width:600px;margin:0 auto 32px;">
+    <button onclick="retryGame()" style="background:#f4a261;color:#000;border:none;border-radius:8px;padding:14px 28px;font-size:1rem;font-weight:700;cursor:pointer;">🔄 もう一度（新しい20問）</button>
+    <button onclick="backToStart()" style="background:#333;color:#fff;border:none;border-radius:8px;padding:14px 28px;font-size:1rem;font-weight:700;cursor:pointer;">🏠 タイトルへ</button>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// コート描画（SVG）
+// 図準拠: 30m×20m
+//  黄(DEAD): 全体ベース
+//  赤(外野):
+//    右チーム外野（コの字）  = 左辺 + 上腕 + 下腕
+//    左チーム外野（逆コの字）    = 右辺 + 上腕 + 下腕
+//  青(内野): 中央
+//
+// xFrac: 0=左端, 0.233=左BL, 0.5=センター, 0.767=右BL, 1=右端
+// yFrac: 0=上端(副審側), 0.25=上SL, 0.75=下SL, 1=下端(主審側)
+// ============================================================
+
+const SVG_W = 640, SVG_H = 300;
+const NS = 'http://www.w3.org/2000/svg';
+
+// 透視変換の4隅
+const NL = {x: SVG_W*0.03, y: SVG_H*0.94};
+const NR = {x: SVG_W*0.97, y: SVG_H*0.94};
+const FL = {x: SVG_W*0.17, y: SVG_H*0.18};
+const FR = {x: SVG_W*0.83, y: SVG_H*0.18};
+
+function pt(xf, yf) {
+  const nx = NL.x + (NR.x - NL.x) * xf;
+  const fx = FL.x + (FR.x - FL.x) * xf;
+  return {
+    x: fx + (nx - fx) * yf,
+    y: FL.y + (NL.y - FL.y) * yf
+  };
+}
+
+function poly(svg, x0,x1,y0,y1, fill) {
+  const tl=pt(x0,y0), tr=pt(x1,y0), br=pt(x1,y1), bl=pt(x0,y1);
+  const el = document.createElementNS(NS, 'polygon');
+  el.setAttribute('points', `${tl.x},${tl.y} ${tr.x},${tr.y} ${br.x},${br.y} ${bl.x},${bl.y}`);
+  el.setAttribute('fill', fill);
+  svg.appendChild(el);
+  return el;
+}
+
+function line(svg, x0,y0,x1,y1, stroke, sw, dash) {
+  const a=pt(x0,y0), b=pt(x1,y1);
+  const el = document.createElementNS(NS, 'line');
+  el.setAttribute('x1',a.x); el.setAttribute('y1',a.y);
+  el.setAttribute('x2',b.x); el.setAttribute('y2',b.y);
+  el.setAttribute('stroke', stroke||'white');
+  el.setAttribute('stroke-width', sw||2);
+  if (dash) el.setAttribute('stroke-dasharray', dash);
+  svg.appendChild(el);
+}
+
+function txt(svg, xf, yf, text, fill, fs) {
+  const p = pt(xf, yf);
+  const el = document.createElementNS(NS, 'text');
+  el.setAttribute('x', p.x); el.setAttribute('y', p.y);
+  el.setAttribute('text-anchor','middle');
+  el.setAttribute('dominant-baseline','middle');
+  el.setAttribute('fill', fill||'rgba(255,255,255,0.5)');
+  el.setAttribute('font-size', fs||10);
+  el.setAttribute('font-weight','bold');
+  el.setAttribute('font-family','Noto Sans JP,sans-serif');
+  el.textContent = text;
+  svg.appendChild(el);
+}
+
+function circle(svg, xf, yf, r, fill, stroke, sw) {
+  const p = pt(xf, yf);
+  const el = document.createElementNS(NS, 'circle');
+  el.setAttribute('cx', p.x); el.setAttribute('cy', p.y);
+  el.setAttribute('r', r);
+  el.setAttribute('fill', fill);
+  if (stroke) { el.setAttribute('stroke',stroke); el.setAttribute('stroke-width',sw||2); }
+  svg.appendChild(el);
+  return el;
+}
+
+function drawCourt(players, ball) {
+  const layer = document.getElementById('players-layer');
+  if (!layer) return;
+  // プレイヤーレイヤーだけクリア（静的コートSVGは消さない）
+  while (layer.firstChild) layer.removeChild(layer.firstChild);
+
+  // プレイヤー描画
+  if (players) {
+    players.forEach(p => {
+      const col = p.team==='red' ? '#e63946' : '#457b9d';
+      const sc  = p.highlighted ? '#f4a261' : (p.team==='red' ? '#a8071a' : '#1d3557');
+      const c = document.createElementNS(NS, 'circle');
+      c.setAttribute('cx', p.x); c.setAttribute('cy', p.y);
+      c.setAttribute('r', p.r||10);
+      c.setAttribute('fill', col);
+      c.setAttribute('stroke', sc);
+      c.setAttribute('stroke-width', p.highlighted?3:1.5);
+      layer.appendChild(c);
+      if (p.label) {
+        const t = document.createElementNS(NS, 'text');
+        t.setAttribute('x', p.x); t.setAttribute('y', p.y);
+        t.setAttribute('text-anchor','middle');
+        t.setAttribute('dominant-baseline','middle');
+        t.setAttribute('fill','white');
+        t.setAttribute('font-size','8');
+        t.setAttribute('font-weight','bold');
+        t.textContent = p.label;
+        layer.appendChild(t);
+      }
+    });
+  }
+  // ボール描画
+  if (ball) {
+    const bc = document.createElementNS(NS, 'circle');
+    bc.setAttribute('cx', ball.x); bc.setAttribute('cy', ball.y);
+    bc.setAttribute('r', ball.r||8);
+    bc.setAttribute('fill','#ff9f43');
+    bc.setAttribute('stroke','#c0392b');
+    bc.setAttribute('stroke-width','1');
+    layer.appendChild(bc);
+  }
+}
+
+
+// ============================================================
+// 座標ヘルパー（アニメーション用）
+// SVG viewBox=600x400, scale=20px/m
+// コート30m x 20m, 左下=(0,0)
+// svg_x = mx*20, svg_y = (20-my)*20
+// ============================================================
+function getCourtPt(mx, my) {
+  return { x: mx * 20, y: (20 - my) * 20 };
+}
+
+// メートル単位の座標定数
+const AX = {
+  lBL: 5,      // 左バックライン
+  center: 15,  // センター
+  rBL: 25,     // 右バックライン
+  enyL: 7,     // 左チーム内野 左寄り
+  enyM: 10,    // 左チーム内野 中央
+  enyR: 13,    // 左チーム内野 右寄り
+  ownL: 17,    // 自内野 左寄り
+  ownM: 20,    // 自内野 中央
+  ownR: 23,    // 自内野 右寄り
+  lOF: 2.5,   // 左チーム外野 中央（左側の赤エリア）
+  rOF: 27.5,  // 右チーム外野 中央（右側の赤エリア）
+};
+const AY = {
+  tSL: 15,    // 上サイドライン
+  center: 10, // コート縦中央
+  bSL: 5,     // 下サイドライン
+  near: 6,    // 主審側（下寄り）
+  mid: 10,    // 中央
+  far: 14,    // 副審側（上寄り）
+  tOF: 17,    // 上外野エリア
+  bOL: 3,     // 下外野エリア
+};
+
+// ============================================================
+// シナリオデータ（200問）ルールブック準拠版
+// ============================================================
+const allScenarios = [
+  {id:1,title:"Q001",text:"右チーム内野プレイヤーが投げたノーバウンドのボールが、左チーム内野プレイヤーの胴体に当たり床に落ちた。",animation:"hit_to_floor",choices:["セーフ", "ファール（ヘッドアタック）", "アウト", "ヘルドボール"],correct:2,rule:"第805条1）①",explain:"ノーバウンドのボールが体に当たりコート等に接した時点でアウト確定。",category:"rule"},
+  {id:2,title:"Q002",text:"ワンバウンドしたボールが左チーム内野プレイヤーの足に当たり床に落ちた。",animation:"hit_to_floor",choices:["アウト", "ファール（オーバーライン）", "セーフ", "ヘルドボール"],correct:2,rule:"第805条1）①",explain:"アウトはノーバウンドのボールに限る。ワンバウンド以上のボールはアウトにならない。",category:"rule"},
+  {id:3,title:"Q003",text:"左チーム内野プレイヤーがノーバウンドのボールをキャッチしたが、その直後に落としてしまった。",animation:"hit_to_floor",choices:["セーフ", "ファール（ヘッドアタック）", "ヘルドボール", "アウト"],correct:3,rule:"第805条1）①",explain:"最終的にボールがコート等に接した時点でアウト。キャッチの意図があっても落とせばアウト。",category:"rule"},
+  {id:4,title:"Q004",text:"ノーバウンドのボールが左チーム内野プレイヤーのユニフォームの裾に触れて床に落ちた。",animation:"hit_to_floor",choices:["セーフ", "ファール（ヘッドアタック）", "ヘルドボール", "アウト"],correct:3,rule:"第805条1）②",explain:"ユニフォームその他身につけているものに触れた後コート等に接した場合もアウト。",category:"rule"},
+  {id:5,title:"Q005",text:"ノーバウンドのボールが2名の左チーム内野プレイヤーA・Bに続けて当たり、床に落ちた。アウトになるのは誰か。",animation:"hit_to_floor",choices:["AとB両方アウト", "Bのみアウト（最後に当たったため）", "最初に当たったAのみアウト", "どちらもアウトにならない"],correct:2,rule:"第805条1）④",explain:"2名以上に続けて当てられた後ボールが床に接した場合、最初に当てられたプレイヤーがアウトの対象。",category:"rule"},
+  {id:6,title:"Q006",text:"ノーバウンドのボールが左チーム内野プレイヤーに当たり床に落ちる前に、右チーム内野プレイヤーがキャッチした。",animation:"hit_to_floor",choices:["セーフ", "アウト", "ファール（ヘッドアタック）", "ヘルドボール"],correct:1,rule:"第805条1）③",explain:"ボールがコート等に接する前に相手プレイヤーがファールなくキャッチした場合もアウト。",category:"rule"},
+  {id:7,title:"Q007",text:"投げられたボールが天井に当たった後、左チーム内野プレイヤーに当たり床に落ちた。",animation:"hit_to_floor",choices:["セーフ", "アウト", "ファール（オーバーライン）", "ヘルドボール"],correct:0,rule:"第809条③・第805条1）①",explain:"天井等の障害物に接したボールはボールデッド（アウト・オブ・バーンズ）となる。その後当たってもアウトにならない。",category:"rule"},
+  {id:8,title:"Q008",text:"ノーバウンドのボールが左チーム内野プレイヤーに当たり、床に落ちる前に線審に当たった後床に落ちた。",animation:"still_ball",choices:["セーフ", "アウト", "ファール（オーバーライン）", "ヘルドボール"],correct:0,rule:"第807条④・第809条②",explain:"インプレイゾーンで審判員または移動中のプレイヤーにボールが接した後、内野プレイヤーに当たった場合はセーフ。",category:"rule"},
+  {id:9,title:"Q009",text:"アウトになった左チームプレイヤーが外野へ移動中にボールに偶然当たり、そのままアウト・オブ・バーンズになった。",animation:"hit_to_floor",choices:["前に触ったプレイヤーに支配権ルール適用", "プレイ続行（故意でないため）", "ボールデッドとして主審が処理", "ファール（インターフェアー）"],correct:0,rule:"第810条5）",explain:"故意でない場合は、そのボールの前に触れたプレイヤーに対して通常のルール（第810条2）②③）を適用する。",category:"rule"},
+  {id:10,title:"Q010",text:"右チーム外野プレイヤーが投げたボールが左チーム外野プレイヤーに当たった。アウトになるか。",animation:"outfield_to_outfield",choices:["アウトになる", "アウトにならない", "ファール（インターフェアー）", "ヘルドボール"],correct:1,rule:"第805条1）①",explain:"アウトの対象は内野プレイヤーのみ。外野プレイヤーにはアウトがない。",category:"rule"},
+  {id:11,title:"Q011",text:"相手の投球が左チーム内野プレイヤーAに当たり空中に浮いたところを、味方の内野プレイヤーBがノーバウンドでキャッチした。",animation:"assist_catch",choices:["アウト（A がアウト）", "アシストキャッチ不成立", "アシストキャッチ成立", "ファール（ダブルパス）"],correct:2,rule:"第806条1）",explain:"相手の投球が内野エリアでプレイ中の味方内野プレイヤーに当たり、空中にある間に味方がノーバウンドでキャッチ→アシストキャッチ成立。",category:"rule"},
+  {id:12,title:"Q012",text:"相手の投球が内野プレイヤーAに当たり一度床に跳ねた後、味方プレイヤーBがキャッチした。",animation:"assist_catch",choices:["アシストキャッチ成立（セーフ）", "ヘルドボール", "アシストキャッチ不成立", "ファール（インターフェアー）"],correct:2,rule:"第806条1）",explain:"アシストキャッチは空中にある間のキャッチが条件。一度床に接した後のキャッチは成立しない。",category:"rule"},
+  {id:13,title:"Q013",text:"相手の投球が内野プレイヤーAに当たり空中に浮いたところを、同チームの外野プレイヤーBがキャッチした。",animation:"assist_catch",choices:["アシストキャッチ成立", "アウト（A がアウト）", "アシストキャッチ不成立", "ファール（ダブルパス）"],correct:0,rule:"第806条1）",explain:"アシストキャッチは外野プレイヤーがキャッチしても成立する。",category:"rule"},
+  {id:14,title:"Q014",text:"相手の投球が内野プレイヤーAに当たり空中に浮いたところを、当たったA自身が改めてキャッチした。",animation:"assist_catch",choices:["アウト（A がアウト）", "アシストキャッチ不成立", "ファール（ダブルパス）", "アシストキャッチ成立"],correct:3,rule:"第806条1）",explain:"当てられたプレイヤー自身がノーバウンドでキャッチしてもアシストキャッチが成立する。",category:"rule"},
+  {id:15,title:"Q015",text:"アシストキャッチが成立する前に、味方チームがファールをした。",animation:"assist_catch",choices:["アシストキャッチ成立（ファールは無効）", "ヘルドボールで再開", "アドバンテージ適用でプレイ続行", "ファール適用時点でアシストキャッチ不成立"],correct:3,rule:"第806条2）",explain:"アシストキャッチ成立前に味方がファールした場合、ファール適用時点で最初に当たったプレイヤーはアウト。",category:"rule"},
+  {id:16,title:"Q016",text:"右チームが投げたボールが左チーム内野プレイヤーAに当たり、味方のBがアシストキャッチしようとしている最中に、右チーム（投げた側）がファールをした。この場合どうなるか。",animation:"assist_catch",choices:["アシストキャッチ不成立（ファール中のプレイは無効）","ファールが適用された時点でアシストキャッチが成立したものとみなす","ヘルドボールとして再開する","アドバンテージを適用してそのままプレイを続行する"],correct:1,rule:"第806条3）",explain:"アシストキャッチが成立する前に、投げた側（相手チーム）がファールをした場合は、そのファールが適用された時点でアシストキャッチが成立したものとみなす（第806条3））。Aはアウトにならない。なお味方チームがファールをした場合（第806条2））はアウト確定となる点と区別して覚える。",category:"rule"},
+  {id:17,title:"Q017",text:"プレイヤーが空中のボールを胸に押し当てるように受け止め、確実に保持した。キャッチは成立するか。",animation:"hit_to_floor",choices:["成立しない（手で受け止めなければならない）", "ファール（イリーガル・キャッチ）", "ヘルドボール", "成立する"],correct:3,rule:"第801条①",explain:"空中のボールを体で受け止め確実に保持し、意図的なボールコントロールが可能な状況に至ったと審判員が判断した場合はキャッチ成立。",category:"rule"},
+  {id:18,title:"Q018",text:"床に転がっているボールを内野プレイヤーが手で拾い上げ確実に保持した。",animation:"hit_to_floor",choices:["キャッチ不成立（ファール）", "キャッチ成立", "ファール（イリーガル・キャッチ）", "ヘルドボール"],correct:1,rule:"第801条②",explain:"転がっているまたは静止しているインプレイ状態のボールを手で拾い上げ確実に保持した場合もキャッチ成立。",category:"rule"},
+  {id:19,title:"Q019",text:"外野プレイヤーが転がってきたボールに手で触れ、直接アウト・オブ・バーンズになった。",animation:"hit_to_floor",choices:["ノータッチ（相手内野に支配権）", "ボールデッド", "ワンタッチ成立", "ファール（イリーガル・スロー）"],correct:2,rule:"第802条・第810条2）①",explain:"外野プレイヤーが最後にボールに手で触れ直接アウト・オブ・バーンズになった場合、ワンタッチが成立しその外野プレイヤーに支配権が発生する。",category:"rule"},
+  {id:20,title:"Q020",text:"外野プレイヤーがボールを足で蹴り、直接アウト・オブ・バーンズになった。",animation:"hit_to_floor",choices:["ワンタッチ成立（外野に支配権）", "ノータッチ", "ボールデッド", "ファール（イリーガル・スロー）"],correct:1,rule:"第802条",explain:"ワンタッチは最後に「手で」ボールに触れた場合に成立する。足等で触れた場合はワンタッチとならない（ノータッチB扱い）。",category:"rule"},
+  {id:21,title:"Q021",text:"内野プレイヤーが投げたボールの軌道の上部が、防御側内野プレイヤーが直立・自然体で立った状態で肩の線より高い位置を通った。アタックとなるか。",animation:"hit_to_floor",choices:["アタックになる", "アタックにならない", "ファール（イリーガル・スロー）", "ヘルドボール"],correct:1,rule:"第803条①",explain:"アタックはボールの軌道の上部が肩の線より低い投球であることが条件。肩より高い軌道はアタックの条件を満たさない。",category:"rule"},
+  {id:22,title:"Q022",text:"アタックの条件を満たした投球が、内野プレイヤーの広げた両手の外側に当たった。",animation:"hit_to_floor",choices:["アタックにならない", "ファール（イリーガル・スロー）", "ボールデッド", "アタック成立"],correct:3,rule:"第803条②",explain:"第803条②は追加条件（両手の内側の範囲内）であり、①の条件を満たせばアタックとなる。",category:"rule"},
+  {id:23,title:"Q023",text:"右チームが支配権を得た後、内野プレイヤーが外野プレイヤーにボールを投げ、外野プレイヤーがキャッチした。この時点でのパスカウントはいくつか。",animation:"fivepass",choices:["0回（キャッチしただけではカウントされない）", "1回", "2回（投げた時点と受けた時点でそれぞれカウント）", "カウントされない（内野→外野のパスはカウント対象外）"],correct:1,rule:"第804条①",explain:"内野プレイヤーの投球を外野プレイヤーがキャッチした時点でパスカウント1回となる（第804条①）。投げた時点ではなくキャッチした時点でカウントされる点に注意。",category:"rule"},
+  {id:24,title:"Q024",text:"パスが連続している間にワンタッチがありアウト・オブ・バーンズとなった。再開後のパスカウントは？",animation:"fivepass",choices:["ワンタッチで支配権が移ったためカウントは消滅する", "継続して数える", "アウト・オブ・バーンズになった時点でカウントは1にリセットされる", "ワンタッチ後は相手の支配権になるためカウントは関係なくなる"],correct:1,rule:"第804条③",explain:"パスが連続している間にワンタッチによりアウト・オブ・バーンズとなっても、再開後のパスは継続して数える（第804条③）。支配権が変わっていないためカウントは消えない。",category:"rule"},
+  {id:25,title:"Q025",text:"パスが3回連続している間に、相手プレイヤーがボールに触れた（アウトにならず）。その後また支配権を得た。パスカウントは？",animation:"hit_to_floor",choices:["継続して数える", "消滅", "1にリセットされる", "相手チームのカウントになる"],correct:1,rule:"第804条⑤",explain:"アタックやパスに対して相手プレイヤーがボールに触れた場合、パスカウントは消滅する。",category:"rule"},
+  {id:26,title:"Q026",text:"両チームの内野プレイヤーが同時にファールなくボールをつかんで離さない状態になった。",animation:"held_ball",choices:["ファール（ダブルタッチ）", "プレイ続行", "ボールデッド", "ヘルドボール"],correct:3,rule:"第808条1）・2）②",explain:"内野プレイヤー同士がヘルドボールになった場合、そのプレイヤー同士のジャンプボールで再開する。",category:"rule"},
+  {id:27,title:"Q027",text:"内野プレイヤーと外野プレイヤーが同時にボールをつかんでヘルドボールとなった。どうなるか。",animation:"held_ball",choices:["ファール（ダブルタッチ）", "プレイ続行", "ボールデッド", "ヘルドボール"],correct:3,rule:"第808条2）①",explain:"内野プレイヤーと外野プレイヤーがヘルドボールになった場合は、その内野プレイヤーより試合を再開する。",category:"rule"},
+  {id:28,title:"Q028",text:"インプレイ中のボールが天井に当たった。",animation:"still_ball",choices:["プレイ続行", "アウト・オブ・バーンズ（支配権移動）", "ファール（フライングスロー）", "ボールデッド"],correct:3,rule:"第809条③",explain:"空中の障害物（天井等）にボールが接触した場合はボールデッド。",category:"rule"},
+  {id:29,title:"Q029",text:"インプレイ中のボールがボールデッドゾーンに出た。この後の処理として正しいのはどれか。",animation:"out_of_bounds",choices:["ボールデッドとなり、最後に触れたプレイヤーに応じて支配権が決まる", "アウト・オブ・バーンズではないため、そのままプレイを続行する", "ボールデッドゾーンに出た時点で、出した側のチームにオーバーラインが適用される", "ボールデッドゾーンに静止したボールは5秒ルールの対象となる"],correct:0,rule:"第809条①・第810条2）",explain:"ボールがインプレイゾーン以外（ボールデッドゾーン等）に接した場合はボールデッド（アウト・オブ・バーンズ）となる（第809条①）。その後の支配権は最後に触れたプレイヤーが内野か外野かによって第810条2）①〜③が適用される。",category:"rule"},
+  {id:30,title:"Q030",text:"インプレイゾーンで静止しているルーズボールを、そのエリアのチームプレイヤーが6秒間キャッチしなかった。",animation:"still_ball",choices:["プレイ続行", "アウト・オブ・バーンズ（支配権移動）", "ファール（フライングスロー）", "ボールデッド"],correct:3,rule:"第809条⑥",explain:"インプレイゾーンで静止したルーズボールをそのエリアのチームが5秒以内にキャッチしなかった場合はボールデッドとなり、第910条（キープ・フォー・ファイブ）と同一の判定を適用する。",category:"rule"},
+  {id:31,title:"Q031",text:"内野エリア中央にルーズボールが静止した。5秒以内にキャッチしなければならないのはどちらのチームか。",animation:"still_ball",choices:["最後にボールに触れたチームのプレイヤー", "ボールが静止しているエリアに該当するチームのプレイヤー", "どちらのチームでも先にキャッチした方でよい", "主審の指示があったチームのプレイヤー"],correct:1,rule:"第809条⑥",explain:"インプレイゾーンで静止しているルーズボールは、そのボールがあるエリアに該当するチームのプレイヤーが5秒以内にキャッチしなければならない（第809条⑥）。5秒以内にキャッチしなかった場合はボールデッドとなる。",category:"rule"},
+  {id:32,title:"Q032",text:"ファールが確定した。この時ボールはどういう状態になるか。",animation:"still_ball",choices:["ボールデッド", "プレイ続行", "アウト・オブ・バーンズ（支配権移動）", "ファール（フライングスロー）"],correct:0,rule:"第809条④",explain:"ファールが確定した時点でボールデッドとなる。",category:"rule"},
+  {id:33,title:"Q033",text:"内野プレイヤーが投球したボールが誰にも触れずにバックラインの外に出た。ボールの支配権はどうなるか。",animation:"out_of_bounds",choices:["相手の内野に支配権が移動する","相手の外野に支配権が移動する","投球したチームの内野に支配権が残る","ジャンプボールで支配権を決める"],correct:0,rule:"第810条2）③",explain:"最後にボールに触れたプレイヤーが内野プレイヤーの場合、ボールの支配権は相手の内野に移動する（第810条2）③）。なお外野プレイヤーの投球が他に触れずアウト・オブ・バーンズになった場合も同様に相手の内野に移動する（第810条2）②）。",category:"rule"},
+  {id:34,title:"Q034",text:"外野プレイヤーが投球したボールが他のプレイヤーに触れることなくアウト・オブ・バーンズになった。",animation:"out_of_bounds",choices:["投球した外野プレイヤーに支配権が残る", "相手の内野に支配権が移動する", "ワンタッチ成立として投球した外野プレイヤーに支配権が発生する", "相手の外野に支配権が移動する"],correct:1,rule:"第810条2）②",explain:"外野プレイヤーの投球が他のプレイヤーに触れることなくアウト・オブ・バーンズになった場合（ワンタッチ不成立）、支配権は相手の内野に移動する。相手の外野ではなく内野である点に注意。",category:"rule"},
+  {id:35,title:"Q035",text:"ワンタッチが成立した時点でボールの支配権はどうなるか。",animation:"hit_to_floor",choices:["ワンタッチした外野プレイヤーに支配権が発生する", "相手の内野に支配権が移動", "ボールデッドとなり主審が指示", "ジャンプボールで支配権を決める"],correct:0,rule:"第810条2）①",explain:"ワンタッチ成立時点でその外野プレイヤーに支配権が発生する。",category:"rule"},
+  {id:36,title:"Q036",text:"インプレイゾーンでアウトになったプレイヤーにボールが当たった後、そのボールをファールなく自エリアでキャッチした。",animation:"hit_to_floor",choices:["相手の内野に支配権移動", "元の保持者に支配権", "キャッチしたプレイヤーに支配権が発生", "ジャンプボールで決定"],correct:2,rule:"第810条1）③",explain:"アウトになったプレイヤーにボールが当たった場合、コート等に接したものとし、その後ファールなく自エリアでキャッチした時点で支配権が発生する。",category:"rule"},
+  {id:37,title:"Q037",text:"インプレイゾーンで審判員にボールが当たった後、ファールなく自エリアでキャッチした。",animation:"hit_to_floor",choices:["相手の内野に支配権移動", "元の保持者に支配権", "ジャンプボールで決定", "キャッチしたプレイヤーに支配権が発生"],correct:3,rule:"第810条1）④",explain:"インプレイゾーンで審判員にボールが当たった場合、コート等に接したものとし、ファールなく自エリアでキャッチした時点で支配権が発生する。",category:"rule"},
+  {id:38,title:"Q038",text:"ファール確定後、ボールの支配権はどうなるか。",animation:"hit_to_floor",choices:["ファールをしたチームに支配権が残る", "ジャンプボールで決める", "主審の判断による", "ファールを犯した相手チームの内野または外野に移動"],correct:3,rule:"第810条3）",explain:"ファール確定後はボールの支配権がファールを犯した相手チームの内野または外野に移動する。",category:"rule"},
+  {id:39,title:"Q039",text:"アウトになったプレイヤーが自チーム内野エリアを移動中に再びボールが当たり、直接アウト・オブ・バーンズになった。故意ではない。",animation:"hit_to_floor",choices:["プレイ続行（故意でないため）", "前に触ったプレイヤーに第810条2）②③を適用", "ボールデッドとして主審が処理", "ファール（インターフェアー）"],correct:1,rule:"第810条5）",explain:"故意でない場合は前に触ったプレイヤーに対して通常のアウト・オブ・バーンズのルールを適用する。",category:"rule"},
+  {id:40,title:"Q040",text:"内野プレイヤーがアウトになり外野へ移動する際、どのルートを通らなければならないか。",animation:"return_to_inner",choices:["センターラインを直接越えてよい", "ボールデッドゾーンを通らなければならない", "どのルートでも可", "相手エリアを通ってよい"],correct:1,rule:"第811条1）",explain:"内外野への移動は必ずボールデッドゾーンを通ること。また相手のエリアに入ってはならない。",category:"rule"},
+  {id:41,title:"Q041",text:"外野プレイヤーが内野復帰権を得て内野に戻る際、センターラインを直接横切って入った。",animation:"return_to_inner",choices:["ファール（アウトプレイ）", "ファール（オーバーライン）", "ファール（正規のルートではない）", "問題なし（復帰権があれば経路は自由）"],correct:2,rule:"第811条1）",explain:"内野への復帰もボールデッドゾーンを通らなければならない。センターラインを直接横切ることは禁止。",category:"rule"},
+  {id:42,title:"Q042",text:"外野プレイヤーがアウトを取ったにもかかわらず、そのまま外野エリアに居続けた。次にアウトを取れば内野に復帰できるか。",animation:"return_to_inner",choices:["再度アウトにしないと内野に復帰できない", "内野に復帰する権利を得る", "ジャンプボールで決定", "コートマスターの判断"],correct:0,rule:"第812条2）",explain:"アウトを取ったのにそのまま外野に居続けた場合は復帰権の放棄とみなし、再度アウトにしないと内野に復帰できない。",category:"rule"},
+  {id:43,title:"Q043",text:"アウトを取った外野プレイヤーが、インプレイ中に偶然再びボールに触れた。",animation:"return_to_inner",choices:["内野に復帰できる", "ジャンプボールで決定", "復帰権の放棄", "コートマスターの判断"],correct:2,rule:"第812条1）",explain:"アウトを取ったにもかかわらずインプレイ中に故意・偶然を問わず再びボールに触れた場合は復帰権の放棄とみなす。",category:"rule"},
+  {id:44,title:"Q044",text:"ジャンプボールでジャンパーはどのような姿勢で構えるか。",animation:"flying_tap",choices:["センターサークルの自チーム側半円内で構える", "センターサークルの外に出て構える", "センターライン上で構える", "センターサークルの相手側半円内で構える"],correct:3,rule:"第814条1）②③",explain:"ジャンパーはセンターサークルの相手側の半円内で構え、センターサークルから出て構えることは禁止。",category:"rule"},
+  {id:45,title:"Q045",text:"ジャンプボールでボールタップを行うタイミングはいつか。",animation:"flying_tap",choices:["ボールが最高点に達した瞬間", "トスアップと同時に", "床に接する直前に", "ボールが頂点から落下し始めた時点から床に接する間"],correct:3,rule:"第814条1）④",explain:"ボールタップはボールが頂点から落下し始めた時点から床に接する間に行い、掌で軽くボールを叩く。",category:"rule"},
+  {id:46,title:"Q046",text:"主審のトスアップの高さが不適当と判断された場合、ジャンプボールはやり直しになるか。",animation:"flying_tap",choices:["やり直し", "プレイ続行", "コインtossで決める", "フライングタップを適用"],correct:0,rule:"第814条2）①",explain:"トスアップの高さまたは方向が不適当と主審が判断した場合はジャンプボールをやり直す。",category:"rule"},
+  {id:47,title:"Q047",text:"トスアップされたボールがタップされずに床に接した場合はどうなるか。",animation:"flying_tap",choices:["プレイ続行", "外野プレイヤーから再開", "ジャンプボールをやり直す", "コインtossで決定"],correct:2,rule:"第814条2）②",explain:"タップされずに床に接した場合はジャンプボールをやり直す。",category:"rule"},
+  {id:48,title:"Q048",text:"内野から試合を再開する場合の正しい手順は何か。",animation:"flying_throw",choices:["主審の笛の前にボールアップして投球する", "ボールを持ったまますぐ投球する", "自エリアで静止→ボールアップ→笛の後に投球", "副審の合図で投球する"],correct:2,rule:"第815条①",explain:"内野からの再開はボールアップを行い主審の笛の後に投球する。",category:"rule"},
+  {id:49,title:"Q049",text:"外野から試合を再開する場合は何をしなければならないか。",animation:"flying_throw",choices:["すぐに投球してよい", "主審の笛なしで投球可", "床に置いて再開", "自エリア内で静止し、ボールを頭上に上げ"],correct:3,rule:"第815条②",explain:"外野からの再開も同様にボールアップを行い主審の笛の後に投球する。",category:"rule"},
+  {id:50,title:"Q050",text:"外野プレイヤーが相手の内野プレイヤーをアウトにした。内野復帰権はどうなるか。",animation:"return_to_inner",choices:["復帰権は得られない", "再度アウトを取ってから復帰", "外野に留まる義務がある", "内野に復帰する権利を得る"],correct:3,rule:"第816条1）",explain:"外野プレイヤーは相手の内野プレイヤーをアウトにした時点で内野に復帰する権利を得る。",category:"rule"},
+  {id:51,title:"Q051",text:"復帰権を得た外野プレイヤーが内野に復帰する前に試合が終了した。復帰できるか。",animation:"return_to_inner",choices:["第812条に抵触しなければ復帰できる", "復帰できない", "再度アウトを取ってから復帰", "ジャンプボールで決定"],correct:0,rule:"第816条1）①",explain:"復帰権を得た後、内野に復帰する前に試合終了となった場合でも第812条に抵触しなければ復帰できる。",category:"rule"},
+  {id:52,title:"Q052",text:"外野プレイヤーが最後（唯一）の外野プレイヤーである場合、相手内野プレイヤーをアウトにしても内野に復帰できるか。",animation:"return_to_inner",choices:["内野に復帰する権利を得る", "原則復帰できない", "ジャンプボールで決定", "コートマスターの判断"],correct:1,rule:"第816条1）③",explain:"外野プレイヤーが最後（唯一）の外野プレイヤーの場合は内野に復帰できない。ただし第816条2）の場合を除く。",category:"rule"},
+  {id:53,title:"Q053",text:"最後（唯一）の外野プレイヤーが相手チームの最後（唯一）の内野プレイヤーをアウトにして試合が終了する場合、内野復帰権はあるか。",animation:"return_to_inner",choices:["内野へ復帰する権利を得る", "復帰権は得られない", "再度アウトを取ってから復帰", "外野に留まる義務がある"],correct:0,rule:"第816条2）",explain:"最後の外野プレイヤーが相手の最後の内野プレイヤーをアウトにして試合終了となる場合は復帰権を得る（特例）。",category:"rule"},
+  {id:54,title:"Q054",text:"外野プレイヤーがアウトを取らずにインプレイ中に内野エリアへ移動した。",animation:"illegal_move",choices:["ファール（アウトプレイ・第916条）", "ファール（オーバーライン）", "ファール（ホールディング）", "問題なし（外野は自由に移動できる）"],correct:0,rule:"第916条",explain:"外野プレイヤーが正当な理由（アウト取得による復帰権）なく内野に移動するとアウトプレイファールとなる。",category:"rule"},
+  {id:55,title:"Q055",text:"ファールが確定した後、ボールの支配権はどうなるか。",animation:"hit_to_floor",choices:["ファールをしたチームに支配権が残る", "ジャンプボールで決める", "主審の判断による", "ファールした相手の内野または外野に移動"],correct:3,rule:"第901条",explain:"ファールの場合はボールの支配権が相手の内野または外野に移動する。",category:"rule"},
+  {id:56,title:"Q056",text:"パスは連続何回まで有効か。",animation:"fivepass",choices:["ファールおよびアウトがなく連続3回まで有効", "ファールおよびアウトがなく連続4回まで有効", "5回目から有効でなくなる", "アウトがあればリセットされるが連続制限はない"],correct:1,rule:"第902条",explain:"パスはファールおよびアウトがなく連続4回まで有効。5回目のパスが行われた時点でファール（ファイブパス）。",category:"rule"},
+  {id:57,title:"Q057",text:"ファイブパスファール後、ボールの支配権はどうなるか。",animation:"fivepass",choices:["相手の外野に支配権移動", "元の保持者に支配権", "ジャンプボールで決定", "相手の内野に移動する"],correct:3,rule:"第902条",explain:"ファイブパスのファールが確定した場合、ボールの支配権は相手の内野に移動する。",category:"rule"},
+  {id:58,title:"Q058",text:"パス3回目の状態でオフィシャルタイムアウトが宣言され、再開後にパスカウントを継続してよい条件は何か。",animation:"fivepass",choices:["支配権に変動がなく、タイムアウト前の状態から続けてプレイする場合", "支配権がどちらにあっても常にカウントを継続する", "ジャンプボールで再開した場合", "タイムアウトが終わったら必ずカウントをリセットする"],correct:0,rule:"第804条④",explain:"オフィシャルタイムアウト後に支配権に変動がなく、タイムアウト宣言時の状態から続けてプレイを続行する場合はパスカウントを継続する。支配権が変動した場合はカウントは引き継がれない。",category:"rule"},
+  {id:59,title:"Q059",text:"主審はパスカウントをどのようにして示すか。",animation:"hit_to_floor",choices:["パー（開いた手）", "人差し指を立てる", "両手を交差させる", "見やすい位置で必ず指で数を表示する"],correct:3,rule:"第602条⑤",explain:"パスカウントは主審が見やすい位置で必ず表示しなければならない（義務）。",category:"rule"},
+  {id:60,title:"Q060",text:"同一チームの内野プレイヤー同士がパスを行った。",animation:"double_pass",choices:["ファール（ファイブパス）", "ファール（オーバーライン）", "問題なし（主審がアタックと判定した場合は除く）", "ファール（ダブルパス）"],correct:3,rule:"第903条",explain:"同一チームの内野プレイヤー同士または外野プレイヤー同士がパスや受け渡しを行った場合はダブルパスファール。",category:"rule"},
+  {id:61,title:"Q061",text:"同一チームの外野プレイヤー同士がパスを行った。",animation:"double_pass",choices:["ファール（イリーガル・キャッチ）", "ファール（ダブルパス）", "ファール（タッチ・ザ・ボディー）", "ファール（テクニカルファール）"],correct:1,rule:"第903条",explain:"外野プレイヤー同士のパス・受け渡しもダブルパスファール。ただし主審がアタックと判定したものを除く。",category:"rule"},
+  {id:62,title:"Q062",text:"ダブルパスファール後、ボールの支配権はどうなるか。",animation:"double_pass",choices:["相手の外野に支配権移動", "元の保持者に支配権", "相手の内野に移動する", "ジャンプボールで決定"],correct:2,rule:"第903条",explain:"ダブルパスのファールが確定した場合、ボールの支配権は相手の内野に移動する。",category:"rule"},
+  {id:63,title:"Q063",text:"インプレイ中にボールを保持したプレイヤーがラインを踏んだ。",animation:"overline",choices:["ファール（ホールディング）", "ファール（ダブルタッチ）", "ファール（インターフェアー）", "ファール（オーバーライン）"],correct:3,rule:"第904条",explain:"インプレイ中にボールを保持したプレイヤーがラインを踏んだり越えたりすることは禁止。",category:"rule"},
+  {id:64,title:"Q064",text:"投球後にボールが手から離れた後、フォロースルーでラインを踏んだ。",animation:"overline",choices:["ファール（オーバーライン）", "ファールなし", "ファール（アウトプレイ）", "ファール（ホールディング）"],correct:1,rule:"第904条",explain:"オーバーラインはボールを「保持した」プレイヤーがラインを踏んだ場合に適用される。ボールを離した後は適用されない。",category:"rule"},
+  {id:65,title:"Q065",text:"ボールを保持していない内野プレイヤーがセンターラインを踏んで移動した。",animation:"overline",choices:["ファール（オーバーライン）", "ファールなし", "ファール（アウトプレイ）", "ファール（ホールディング）"],correct:1,rule:"第904条",explain:"オーバーラインはボールを保持したプレイヤーに適用される。ただし相手エリアに入った場合は第916条（アウトプレイ）が適用される。",category:"rule"},
+  {id:66,title:"Q066",text:"オーバーラインファール後、ボールの支配権はどうなるか。",animation:"overline",choices:["ファールをしたチームに支配権が残る", "相手の内野または外野に移動する", "ジャンプボールで決める", "主審の判断による"],correct:1,rule:"第904条",explain:"オーバーラインが確定した場合、ボールの支配権は相手の内野または外野に移動する。",category:"rule"},
+  {id:67,title:"Q067",text:"インプレイ中に相手チームのエリア（床面）にあるルーズボールに触れた。",animation:"overline",choices:["ファール（ファイブパス）", "ファール（ヘッドアタック）", "ファール（キープ・フォー・ファイブ）", "ファール（ホールディング）"],correct:3,rule:"第905条",explain:"相手チームのエリア床面にあるルーズボールに触れてはならない。ただし空中にあるボールはこの限りでない。",category:"rule"},
+  {id:68,title:"Q068",text:"空中にあるボールに相手チームのエリア上で触れた。ホールディングになるか。",animation:"overline",choices:["ホールディングになる", "アウトプレイが適用される", "オーバーラインが適用される", "ホールディングにならない"],correct:3,rule:"第905条",explain:"空中にあるボールはホールディングの対象外。ただし相手エリアに入っているので第916条のアウトプレイが別途適用される可能性がある。",category:"rule"},
+  {id:69,title:"Q069",text:"相手チームのエリア床面にあるボールを意図的に足で突いた。",animation:"overline",choices:["ファール（ダブルタップ）", "ファール（アウトプレイ）", "ファール（ダブルタッチ）", "ファール（ホールディング）"],correct:3,rule:"第905条",explain:"空中にあるボールを相手チームのエリア床面で意図的に突くことも禁止（ホールディング）。",category:"rule"},
+  {id:70,title:"Q070",text:"ノーバウンドの投球が直接相手内野プレイヤーの頭部に当たった。",animation:"head_attack",choices:["ファール（フライングタップ）", "ファール（ダブルタップ）", "ファール（アウトプレイ）", "ファール（ヘッドアタック）"],correct:3,rule:"第906条①",explain:"ノーバウンドの投球が直接顔面または頭部に当たった場合はヘッドアタックファール。当たったプレイヤーはアウトにならない。",category:"rule"},
+  {id:71,title:"Q071",text:"相手プレイヤーが故意にボールへ顔をもっていったと審判が判断した場合、ヘッドアタックは適用されるか。",animation:"head_attack",choices:["適用されない", "適用される", "主審の裁量による", "副審が適用を判断する"],correct:0,rule:"第906条②",explain:"故意に顔や頭をボールにもっていった場合はヘッドアタックではなく、イリーガル・スローまたはイリーガル・キャッチの対象となる。",category:"rule"},
+  {id:72,title:"Q072",text:"投球したボールが相手プレイヤーの髪の毛のみに掠った。ヘッドアタックになるか。",animation:"head_attack",choices:["ヘッドアタックが適用される", "判断困難のためボールデッド", "ファール（タッチ・ザ・ボディー）が適用される", "ヘッドアタックは適用されない"],correct:3,rule:"第906条③",explain:"髪の毛のみ・はちまき等に掠った場合はヘッドアタックは適用されない。",category:"rule"},
+  {id:73,title:"Q073",text:"ヘッドアタックファール後、当たったプレイヤーはアウトになるか。",animation:"head_attack",choices:["アウトになる", "アウトにならない", "ファール（インターフェアー）", "ヘルドボール"],correct:1,rule:"第906条",explain:"ヘッドアタックの場合、投球は無効となりボールの支配権は相手（攻撃側）の内野に移動する。当たったプレイヤーはアウトにならない。",category:"rule"},
+  {id:74,title:"Q074",text:"試合中に相手のプレイヤーと体が接触するような行為をした。",animation:"hit_to_floor",choices:["ファール（インターフェアー）", "ファール（タッチ・ザ・ボディー）", "ファール（ヘッドアタック）", "プレイ続行"],correct:1,rule:"第907条",explain:"試合中に相手プレイヤーと体が接触するような行為はタッチ・ザ・ボディーファール。ただしジャンプボール時の偶然の接触は除く。",category:"rule"},
+  {id:75,title:"Q075",text:"アウトになったプレイヤーがアウトコール後、自エリア内で再びボールに触れた。",animation:"out_player_hit",choices:["ファール（フライングタップ）", "ファール（ダブルタップ）", "ファール（アウトプレイ）", "ファール（ダブルタッチ）"],correct:3,rule:"第908条",explain:"アウトになったプレイヤーがアウトコール後に自エリア内で再びボールに触れるとダブルタッチファール。支配権は相手内野に移動。",category:"rule"},
+  {id:76,title:"Q076",text:"内外野へ移動中のプレイヤーが故意に相手の投球したボールに触れた。",animation:"out_player_hit",choices:["ファール（ダブルタップ）", "ファール（アウトプレイ）", "ファール（ホールディング）", "ファール（インターフェアー）"],correct:3,rule:"第909条",explain:"内外野への移動中に故意にボールに触れるとインターフェアーファール。支配権は相手の内野に移動。",category:"rule"},
+  {id:77,title:"Q077",text:"ジャンプボール後の内野からの第1投目の投球行為を、ジャンパーが妨害した。",animation:"out_player_hit",choices:["ファール（フライングタップ）", "ファール（インターフェアー）", "ファール（ダブルタップ）", "ファール（アウトプレイ）"],correct:1,rule:"第909条",explain:"ジャンプボール後の第1投目の投球行為をジャンパーが妨害する行為もインターフェアーファールの対象。",category:"rule"},
+  {id:78,title:"Q078",text:"プレイヤーがボールをキャッチしてから6秒間保持した後に投球した。",animation:"keepforfive",choices:["ファール（キープ・フォー・ファイブ）", "ファール（ホールディング）", "ファール（ダブルタッチ）", "ファール（インターフェアー）"],correct:0,rule:"第910条",explain:"ボールをキャッチしてから5秒以上保持してはならない。5秒超でキープ・フォー・ファイブファール。支配権は相手の内野に移動。",category:"rule"},
+  {id:79,title:"Q079",text:"プレイヤーが転倒してすぐに投球できない状態でボールを保持した。5秒はいつからカウントされるか。",animation:"keepforfive",choices:["キャッチした瞬間から5秒", "転倒直後から5秒", "立ち上がってから5秒", "主審の合図から5秒"],correct:2,rule:"第910条",explain:"転倒などをして直ちに投球できない場合は、立ち上がってから5秒とする。",category:"rule"},
+  {id:80,title:"Q080",text:"キープ・フォー・ファイブファール後、ボールの支配権はどうなるか。",animation:"keepforfive",choices:["相手の外野に支配権移動", "元の保持者に支配権", "ジャンプボールで決定", "相手の内野に移動する"],correct:3,rule:"第910条",explain:"キープ・フォー・ファイブのファールが確定した場合、ボールの支配権は相手の内野に移動する。",category:"rule"},
+  {id:81,title:"Q081",text:"ジャンプボール時にボールが頂点から落下し始める前にタップした。",animation:"flying_tap",choices:["ファール（フライングタップ）", "ファール（イリーガル・キャッチ）", "ファール（タッチ・ザ・ボディー）", "ファール（テクニカルファール）"],correct:0,rule:"第911条",explain:"ジャンプボールのタップはボールが頂点から落下し始めた時点で行わなければならない。頂点前のタップはフライングタップファール。",category:"rule"},
+  {id:82,title:"Q082",text:"フライングタップファール後、ボールの支配権はどうなるか。",animation:"flying_tap",choices:["相手の内野に移動する", "相手の外野に支配権移動", "元の保持者に支配権", "ジャンプボールで決定"],correct:0,rule:"第911条",explain:"フライングタップのファールが確定した場合、ボールの支配権は相手の内野に移動する。",category:"rule"},
+  {id:83,title:"Q083",text:"ジャンプボール時に同じプレイヤーが2度ボールをタップした。",animation:"flying_tap",choices:["ファール（フライングスロー）", "ファール（フライングタップ）", "ファール（アウトプレイ）", "ファール（ダブルタップ）"],correct:3,rule:"第912条",explain:"ジャンプボール時に2度以上ボールをタップしてはならない。ただし落下してきたボールが偶然触れた場合は除く。",category:"rule"},
+  {id:84,title:"Q084",text:"ジャンパーがタップしたボールをキャッチした内野プレイヤーが、相手チームのジャンパーを第1投目でアタックした。",animation:"flying_tap",choices:["ファール（ホールディング）", "ファール（ダブルタッチ）", "ファール（インターフェアー）", "ファール（ジャンパーアタック）"],correct:3,rule:"第913条",explain:"ジャンパーがタップしたボールをキャッチした内野プレイヤーは、相手チームのジャンパーを第1投目でアタックしてはならない。",category:"rule"},
+  {id:85,title:"Q085",text:"ジャンパーがタップしたボールを、他のプレイヤーが投球する前にジャンパー自身がつかんだ。",animation:"flying_tap",choices:["ファール（ジャンパーキャッチ）", "ファール（キープ・フォー・ファイブ）", "ファール（フライングスロー）", "ファール（フライングタップ）"],correct:0,rule:"第914条",explain:"ジャンパーはタップが行われたボールを他のプレイヤーが投球するまで触れてはならない（唯一の内野プレイヤーである場合を除く）。",category:"rule"},
+  {id:86,title:"Q086",text:"ボールデッド後に試合を再開する際、支配権を持つプレイヤーが主審の笛の前に投球した。",animation:"flying_throw",choices:["ファール（ダブルタッチ）", "ファール（インターフェアー）", "ファール（ジャンパーアタック）", "ファール（フライングスロー）"],correct:3,rule:"第915条",explain:"ボールデッド後の試合再開では、主審の笛の前に投球してはならない。笛前の投球はフライングスローファール。支配権は相手の内野に移動。",category:"rule"},
+  {id:87,title:"Q087",text:"インプレイ中、内野プレイヤーがボールデッドゾーンに入りプレイをした。",animation:"illegal_move",choices:["ファール（オーバーライン）", "ファール（アウトプレイ）", "ファール（ホールディング）", "問題なし（内野はボールデッドゾーンに入れる）"],correct:1,rule:"第916条",explain:"インプレイ中、プレイヤーは相手エリアおよびボールデッドゾーンでプレイしてはならない。アウトプレイファール。支配権は相手の内野に移動。",category:"rule"},
+  {id:88,title:"Q088",text:"インプレイ中、内野プレイヤーが相手の内野エリアに入りプレイをした。",animation:"illegal_move",choices:["ファール（アウトプレイ）", "ファール（イリーガル・スロー）", "ファール（イリーガル・キャッチ）", "ファール（タッチ・ザ・ボディー）"],correct:0,rule:"第916条",explain:"相手エリアでのプレイもアウトプレイファールとなる。",category:"rule"},
+  {id:89,title:"Q089",text:"内野プレイヤーがボールを手で弾いてアタックした。",animation:"hit_to_floor",choices:["ファール（ファイブパス）", "ファール（ヘッドアタック）", "ファール（キープ・フォー・ファイブ）", "ファール（イリーガル・スロー）"],correct:3,rule:"第917条①",explain:"手・腕・足・頭等でボールを弾いてアタックまたはパスをしてはならない。",category:"rule"},
+  {id:90,title:"Q090",text:"外野プレイヤーがボールを手で弾いた（ワンタッチの特例）。この時点でファールになるか。",animation:"hit_to_floor",choices:["ファール（イリーガル・スロー）が適用される", "ファール（ダブルタッチ）が適用される", "ボールデッドとなる", "ファールにならない"],correct:3,rule:"第917条②",explain:"外野プレイヤーはワンタッチの特例が認められているので手で弾いた時点ではイリーガル・スローにならない。",category:"rule"},
+  {id:91,title:"Q091",text:"プレイヤーがボールを手で弾いた後、そのボールをキャッチした。",animation:"hit_to_floor",choices:["ファール（イリーガル・スロー）", "ファール（ダブルタッチ）", "ファール（イリーガル・キャッチ）", "問題なし（一連の動作のため）"],correct:2,rule:"第918条①",explain:"手・腕・足・頭等でボールを弾いた後、そのボールをキャッチしてはならない（偶然ボールが体に当たった場合を除く）。",category:"rule"},
+  {id:92,title:"Q092",text:"試合中にプレイヤーが危険行為や重大なマナー違反を行った。",animation:"yellow_to_red",choices:["テクニカルファール", "警告のみ（支配権は変わらない）", "ファール確定（カードなし）", "退場（レッドカード・支配権移動）"],correct:0,rule:"第919条1）",explain:"テクニカルファールではボールの支配権が相手の内野に移動し、かつそのプレイヤーはイエローカードにより警告を受ける。",category:"rule"},
+  {id:93,title:"Q093",text:"試合中に監督等および控えのプレイヤーが重大なマナー違反を行った場合、どうなるか。",animation:"yellow_to_red",choices:["テクニカルファール", "警告のみ（支配権は変わらない）", "ファール確定（カードなし）", "退場（レッドカード・支配権移動）"],correct:0,rule:"第919条2）",explain:"監督等や控えプレイヤーのマナー違反もテクニカルファールの対象となる。",category:"rule"},
+  {id:94,title:"Q094",text:"ファールが連続して複数起きた場合はどのファールを適用するか。",animation:"hit_to_floor",choices:["最後のファールを適用する", "最初のファールを適用する", "重いほうのファールを適用する", "どちらのファールも適用する"],correct:1,rule:"第920条",explain:"ファールが連続してあった場合は最初のファールを適用する（最初のファールには第921条適用中のファールも含む）。",category:"rule"},
+  {id:95,title:"Q095",text:"ファールの判定が各審判員で異なった場合はどうするか。",animation:"hit_to_floor",choices:["最初のファールを適用する", "軽い方のファールを適用する", "主審が選択したファールを適用する", "重い方のファールを適用する"],correct:3,rule:"第920条",explain:"ファールの判定が各審判員で異なった場合は、重い方（より厳しい方）を適用する。",category:"rule"},
+  {id:96,title:"Q096",text:"主審がファールを認めたが、ファールされたチームが有利な状況の場合、どうするか。",animation:"advantage",choices:["アドバンテージを適用してプレイ続行", "ファールを確定させずしばらく経過を見る", "ヘルドボール", "プレイ続行"],correct:1,rule:"第921条",explain:"ファールされたチームが有利になるか判断がつかない場合は、ファールを確定させずに経過を見る。",category:"rule"},
+  {id:97,title:"Q097",text:"アドバンテージ適用後にファールされたチームが不利になった場合はどうするか。",animation:"advantage",choices:["アドバンテージを適用してプレイ続行", "ヘルドボール", "プレイ続行", "その時点でファールを確定させる"],correct:3,rule:"第921条",explain:"アドバンテージ適用後に不利な場合は、その時点でファールを確定させてボールの支配権を移動させる。",category:"rule"},
+  {id:98,title:"Q098",text:"テクニカルファールに対してもアドバンテージを適用できるか。",animation:"advantage",choices:["適用できる（テクニカルファールでも有利なら適用）", "適用できない", "主審の裁量による", "副審が適用を判断する"],correct:1,rule:"第921条",explain:"テクニカルファールの場合はアドバンテージを適用しない。",category:"rule"},
+  {id:99,title:"Q099",text:"危険行為や重大なマナー違反をしたプレイヤーに対して何を宣告するか。",animation:"yellow_to_red",choices:["退場（レッドカード）", "失格", "警告", "指導のみ"],correct:2,rule:"第402条",explain:"危険行為および重大なマナー違反をしたプレイヤーおよび監督等は主審からイエローカードにより警告が宣告される。",category:"rule"},
+  {id:100,title:"Q100",text:"軽度なマナー違反に対して主審はまず何をするか。",animation:"hit_to_floor",choices:["警告（イエローカード）", "指導を行う", "退場（レッドカード）", "プレイ続行"],correct:1,rule:"第405条",explain:"軽度なマナー違反には指導を行う。改善されない場合にテクニカルファール（第919条）が適用される。",category:"rule"},
+  {id:101,title:"Q101",text:"同一プレイヤーが同一セット中に2度目の警告を受けた場合はどうなるか。",animation:"yellow_to_red",choices:["警告（イエローカード）", "失格", "テクニカルファール", "退場"],correct:3,rule:"第403条1）",explain:"同一プレイヤーが同一セット中に2度目の警告を受けた場合、主審からレッドカードにより退場が宣告される。",category:"rule"},
+  {id:102,title:"Q102",text:"著しくスポーツマンシップに反する行為や暴力行為をした場合はどうなるか。",animation:"yellow_to_red",choices:["警告（イエローカード）", "退場", "失格", "テクニカルファール"],correct:1,rule:"第403条2）",explain:"著しくスポーツマンシップに反する行為・暴力行為・相手への侮辱的言動をした場合は一発退場となる。",category:"rule"},
+  {id:103,title:"Q103",text:"退場を宣告されたプレイヤーはどうするか。",animation:"yellow_to_red",choices:["直ちにペナルティーベンチに入り試合に復帰できない", "外野に移動して続行", "次のセットから出場不可", "ベンチに戻るのみ"],correct:0,rule:"第403条3）",explain:"退場宣告を受けた者は直ちにペナルティーベンチに入り、その試合（複数セットの場合は以降のセットも含め）に復帰できない。",category:"rule"},
+  {id:104,title:"Q104",text:"1セット目に退場となったプレイヤーは2セット目以降に出場できるか。",animation:"yellow_to_red",choices:["次のセットからは出場できる", "出場できない", "コートマスターの判断による", "退場はそのセットのみ有効"],correct:1,rule:"第403条3）・審判テキスト",explain:"退場の効力はその試合中とするため、複数セットの場合でも以降のセット全てに出場できない。",category:"text"},
+  {id:105,title:"Q105",text:"悪質な言動を続けるプレイヤーに対して主審がとる最大の罰則は何か。",animation:"yellow_to_red",choices:["退場（レッドカード）", "失格の宣告", "警告（イエローカード）累積2回目", "テクニカルファール適用"],correct:1,rule:"第404条1）",explain:"悪質な言動を続けるプレイヤーは主審から失格を宣告され、出場資格を剥奪される。",category:"rule"},
+  {id:106,title:"Q106",text:"各試合で何名の審判員が任命されるか。",animation:"hit_to_floor",choices:["主審1名、副審2名、線審2名の計5名", "主審1名、副審1名、線審2名の計4名", "主審2名、副審1名、線審4名の計7名", "主審1名、副審1名、線審4名の計6名"],correct:3,rule:"第601条",explain:"各試合ごとに競技委員長が主審1名・副審1名・線審4名を任命する。",category:"rule"},
+  {id:107,title:"Q107",text:"主審のパスカウントの表示義務はあるか。",animation:"hit_to_floor",choices:["なし（副審が担当）", "あり", "努力義務のみ", "なし（記録員が管理）"],correct:1,rule:"第602条⑤",explain:"主審はパスカウントを見やすい位置で必ず表示しなければならない。",category:"rule"},
+  {id:108,title:"Q108",text:"副審はセンターラインに関して何をする義務があるか。",animation:"hit_to_floor",choices:["アウトの判定を優先する", "主審の後方に位置する", "センターラインを視野から離してはならない", "ボールを常に追う"],correct:2,rule:"審判テキスト副審の留意点",explain:"センターラインは副審以外に補佐する審判がいないため、副審はいかなることがあってもセンターラインを視野から離してはならない。",category:"text"},
+  {id:109,title:"Q109",text:"線審の主な判定事項は何か。",animation:"hit_to_floor",choices:["セーフ", "ファール（ヘッドアタック）", "ヘルドボール", "アウト"],correct:3,rule:"第604条・審判テキスト",explain:"線審は主にワンタッチ・ノータッチの判定をし、ラインに関するファール等を補佐する。",category:"text"},
+  {id:110,title:"Q110",text:"副審はオフィシャルタイムアウトを要求できるか。",animation:"hit_to_floor",choices:["できない", "主審の判断による", "コートマスターの許可が必要", "できる"],correct:3,rule:"第603条④",explain:"副審および線審はオフィシャルタイムアウトが必要な場合は主審に要求することができる。",category:"rule"},
+  {id:111,title:"Q111",text:"コートマスターの主な権限は何か。",animation:"hit_to_floor",choices:["試合の全判定権を持つ7番目の審判員", "コートの全責任を負い終了合図時の投球確認もする", "主審の判定を覆す権限を持つ", "審判員の指揮監督のみを行う"],correct:1,rule:"第502条",explain:"コートマスターはゲームオフィシャルの責任者であるが7番目の審判員ではなく、助言は主審より要請があった場合に限る。",category:"rule"},
+  {id:112,title:"Q112",text:"試合終了合図時の投球が有効か否かの確認を求められた場合、コートマスターはどうするか。",animation:"hit_to_floor",choices:["返答は任意", "副審に確認させる", "主審が自ら判断する", "返答しなければならない"],correct:3,rule:"第502条2）",explain:"試合終了合図時の投球が有効か否かについて主審から要求があった場合は、コートマスターは返答しなければならない。",category:"rule"},
+  {id:113,title:"Q113",text:"プレイヤーや監督等は審判員に対して抗議・アピールができるか。",animation:"hit_to_floor",choices:["できる", "条件付きで可", "主審の判断による", "できない"],correct:3,rule:"第108条",explain:"プレイヤー及び監督等は審判員に対して抗議およびアピールはできない。試合終了後にコートマスターに確認することはできる。",category:"rule"},
+  {id:114,title:"Q114",text:"主審がオフィシャルタイムアウトを宣言できる場面はどれか。",animation:"ref_hit",choices:["他の審判員からタイム要求があった時やヘルドボールの時", "ファール発生時は必ず宣言しなければならない", "アウトが確定した時は毎回宣言する", "パスカウントが4回に達した時"],correct:0,rule:"第709条1）",explain:"主審がオフィシャルタイムアウトを宣言できるのは、①他の審判員からタイム要求があった時、②プレイヤーズゾーンへの不審者・危険物の侵入時、③ボールがプレイヤーズゾーンから出て試合継続に支障がある時、④ヘルドボールの時、⑤その他緊急を要する場合。ファールやアウトのたびに宣言するわけではない。",category:"rule"},
+  {id:115,title:"Q115",text:"ヘルドボールの場合、主審はどうするか。",animation:"held_ball",choices:["オフィシャルタイムアウトを宣言して試合を止める", "プレイ続行", "副審に対応を委ねる", "コートマスターに報告"],correct:0,rule:"第808条1）・第709条1）④",explain:"ヘルドボールはオフィシャルタイムアウトの宣言要因の一つ。",category:"rule"},
+  {id:116,title:"Q116",text:"試合時間は原則として1セット何分か。",animation:"hit_to_floor",choices:["3分間", "5分間", "10分間", "2分間"],correct:1,rule:"第701条",explain:"試合時間は原則として1セット5分間とする。",category:"rule"},
+  {id:117,title:"Q117",text:"3セットマッチでは何セット先取したチームが勝利するか。",animation:"hit_to_floor",choices:["3セット先取", "1セット先取", "2セット先取", "コートマスターが決定"],correct:2,rule:"第702条2）",explain:"3セットマッチの場合は2セット先取したチームが勝利を得る。",category:"rule"},
+  {id:118,title:"Q118",text:"セットとセットの間の休息時間は何分以内か。",animation:"hit_to_floor",choices:["2分以内", "3分以内", "5分間", "1分以内"],correct:0,rule:"第702条4）",explain:"セットとセットの間には2分以内の休息時間を設ける。",category:"rule"},
+  {id:119,title:"Q119",text:"試合終了と同時にプレイヤーの手から離れた投球ボールは有効か。",animation:"end_buzzer",choices:["無効", "有効", "コートマスターに確認が必要", "やり直し"],correct:1,rule:"第704条2）",explain:"試合終了と同時にプレイヤーの手から離れた投球ボールは有効とする。",category:"rule"},
+  {id:120,title:"Q120",text:"試合終了となる2つの条件として正しいのはどれか。",animation:"end_buzzer",choices:["計時員の終了合図が鳴った瞬間、または一方の内野プレイヤーが全員アウトになった瞬間", "主審が試合終了の笛を吹いた瞬間、または両チームが合意した瞬間", "計時員の終了合図が鳴った瞬間、またはどちらかのチームが棄権を申し出た瞬間", "主審のタイムアウト宣言時、または内野プレイヤーが1名になった瞬間"],correct:0,rule:"第704条1）",explain:"試合終了は①計時員の試合終了の合図（ブザーまたは笛）が鳴った瞬間、または②一方のチームの内野プレイヤーが全員アウト（0人）が確定した瞬間のいずれかで決まる。",category:"rule"},
+  {id:121,title:"Q121",text:"コートチェンジはいつ行うか。",animation:"hit_to_floor",choices:["第1セット終了後のみ行う", "試合の前後にのみ行う", "2セット目以降各セットごとに行う", "最終セットのみ行う"],correct:2,rule:"第708条1）",explain:"3セットマッチ・5セットマッチの場合は2セット以降各セットごとにコートを変えて行う（原則ベンチは移動しない）。",category:"rule"},
+  {id:122,title:"Q122",text:"セット終了時に内野プレイヤーが同数の場合はどうするか。",animation:"hit_to_floor",choices:["各大会規定により勝敗を決定する", "延長戦", "コインtossで決定", "内野人数の多い方が勝ち"],correct:0,rule:"第710条3）",explain:"セット終了時に内野プレイヤーが同数の場合は、各大会規定により勝敗を決定する。",category:"rule"},
+  {id:123,title:"Q123",text:"セットアップ時、プレイヤーはどのような状態で人数確認を受けるか。",animation:"hit_to_floor",choices:["静止して座り、審判員から人数確認を受ける", "センターラインに整列して起立する", "外野ラインに沿って横一列に並ぶ", "プレイヤーズベンチに戻って待機する"],correct:0,rule:"第707条2）",explain:"セットアップ時はプレイヤーが速やかに静止した状態で座り、審判員から人数確認を受ける。",category:"rule"},
+  {id:124,title:"Q124",text:"外野には何名を配置しなければならないか（セットアップ時）。",animation:"hit_to_floor",choices:["1名以上9名以下", "2名以上10名以下", "制限なし", "1名以上11名以下"],correct:3,rule:"第707条1）",explain:"各セットの開始時、外野に1名以上11名以下を配置する。",category:"rule"},
+  {id:125,title:"Q125",text:"第1セット開始時（ジャンプボール時）にコート上に何名のプレイヤーが必要か。",animation:"hit_to_floor",choices:["11名", "10名", "9名", "12名"],correct:3,rule:"第105条1）",explain:"第1セット開始時（ジャンプボール時）にはコート上に12名のプレイヤーが出場していなければならない。",category:"rule"},
+  {id:126,title:"Q126",text:"セット中にプレイヤーの交代はできるか。",animation:"hit_to_floor",choices:["原則できない", "セット中いつでも可", "ボールデッド中は可", "タイムアウト時のみ可"],correct:0,rule:"第106条1）",explain:"試合中コート上のプレイヤーはセット中交代することはできない。ただし負傷の場合は主審が監督と協議のうえ交代を認める場合がある。",category:"rule"},
+  {id:127,title:"Q127",text:"複数セットの試合でプレイヤーの交代が認められるのはいつか。",animation:"hit_to_floor",choices:["セット中いつでも可", "各セット間の休息時間中", "ボールデッド時のみ可", "タイムアウト時のみ可"],correct:1,rule:"第106条2）",explain:"複数セットの試合形式の場合、各セット間の休息時間中にプレイヤーの交代が認められる。",category:"rule"},
+  {id:128,title:"Q128",text:"審判員が自分の審判エリアから外れて動く必要がある状況はあるか。",animation:"hit_to_floor",choices:["ボールを追って移動し判定しやすい位置を確保する", "定位置（センターライン延長上）から動いてはならない", "副審の位置に従って移動する", "コートの四隅を順に移動する"],correct:0,rule:"審判テキスト主審の留意点",explain:"主審はボールを追って動き、止まってから姿勢を正し、笛・コール・動作で判定する。",category:"text"},
+  {id:129,title:"Q129",text:"主審のアウトのコール方法は何か。",animation:"hit_to_floor",choices:["笛「ピッ」→「○番アウト」コール→人差し指で指す", "笛のみ", "コールのみ", "動作のみ"],correct:0,rule:"審判テキスト主審の動作",explain:"アウトのコールは笛・コール・指示の3点セット。",category:"text"},
+  {id:130,title:"Q130",text:"ファール宣告時の主審の吹笛は何か。",animation:"hit_to_floor",choices:["「ピッ」（短く1回）", "「ピッピーッ」（短く＋長く）", "「ピーッ」", "吹笛なし"],correct:2,rule:"審判テキスト主審の動作",explain:"ファール宣告は「ピーッ」の笛の後にファール名をコールし、ファール動作を行う。",category:"text"},
+  {id:131,title:"Q131",text:"セーフの宣告時の原則的な動作・笛・コールは何か。",animation:"hit_to_floor",choices:["「セーフ」とコールし両手を広げる", "「○番セーフ」とコールし人差し指で指す", "原則は動作", "笛「ピッ」を吹いてコールする"],correct:2,rule:"審判テキスト主審の動作",explain:"通常のセーフには動作等は不要。ファールによりアウトがセーフになる場合のみコールと動作を行う。",category:"text"},
+  {id:132,title:"Q132",text:"アドバンテージ時の主審の動作は何か。",animation:"hit_to_floor",choices:["笛「ピーッ」を吹いて腕を上げる", "両腕を水平に広げる", "片腕を天に垂直に上げた状態", "旗を振りながら腕を上げる"],correct:2,rule:"審判テキスト副審の動作（主審に準ずる）",explain:"アドバンテージはファール動作と同様に片腕を天に垂直に上げ、解除時は腕を下ろす。",category:"text"},
+  {id:133,title:"Q133",text:"オフィシャルタイムアウト時の主審の吹笛は何か。",animation:"hit_to_floor",choices:["「ピッ」（短く1回）", "「ピッピーッ」（短く＋長く）", "吹笛なし", "「ピーッ」"],correct:3,rule:"審判テキスト主審の動作",explain:"オフィシャルタイムアウトは「ピーッ」の吹笛と「タイム」のコールおよびタイムアウト動作で行う。",category:"text"},
+  {id:134,title:"Q134",text:"試合終了時の主審の吹笛は何か。",animation:"hit_to_floor",choices:["「ピッ」（短く1回）", "「ピーッ」（長く1回）", "「ピッピーッ」", "吹笛なし"],correct:2,rule:"審判テキスト主審の動作",explain:"試合終了は「ピッピーッ」の笛を吹き、試合終了動作を行う。",category:"text"},
+  {id:135,title:"Q135",text:"ヘッドアタックのコール時の主審の動作は何か。",animation:"hit_to_floor",choices:["腕をグルグル回す", "頭を軽く掌で2回たたく", "かき寄せる動作", "片腕を天に垂直に上げる"],correct:1,rule:"審判テキスト主審の動作",explain:"ヘッドアタックの宣告時は頭を軽く掌で2回たたく特有の動作を行う。",category:"text"},
+  {id:136,title:"Q136",text:"ファイブパスのコール時の主審の動作は何か。",animation:"hit_to_floor",choices:["5本の指を立てて示す動作", "パー（開いた手）", "人差し指を立てる", "両手を交差させる"],correct:0,rule:"審判テキスト主審の動作",explain:"ファイブパスは「ファイブパス」のコールと5本指の動作で宣告する。",category:"text"},
+  {id:137,title:"Q137",text:"ホールディングのコール時の主審の動作は何か。",animation:"hit_to_floor",choices:["かき寄せる動作", "頭を軽く掌で2回たたく", "腕をグルグル回す", "片腕を天に垂直に上げる"],correct:0,rule:"審判テキスト主審の動作",explain:"ホールディングは「ホールディング」のコールとかき寄せる動作で宣告する。",category:"text"},
+  {id:138,title:"Q138",text:"ダブルタッチのコール時の主審の動作は何か。",animation:"out_player_hit",choices:["片手でチョキを作り、反対の手でそのチョキに触れる", "片手でチョキを作り、反対の腕で投球の動作を行う", "頭を軽く掌で2回たたく", "かき寄せる動作"],correct:0,rule:"審判テキスト・主審の動作",explain:"ダブルタッチは「ダブルタッチ」とコールし、片手でチョキを作り反対の手でそのチョキに触れる動作を行う。アウト後に再びボールに触れたことを表す。なおダブルパスは片手でチョキを作り反対の腕で投球の動作を行う（動作が異なる点に注意）。",category:"text"},
+  {id:139,title:"Q139",text:"線審がワンタッチを宣告する場合のコールは何か。",animation:"hit_to_floor",choices:["「アウト・オブ・バーンズ」とコール", "「○番ワンタッチ」とコールする", "「ワンタッチ」とのみコール", "笛を吹くのみでコールなし"],correct:1,rule:"審判テキスト線審の動作",explain:"線審はワンタッチを確認した場合「○番ワンタッチ」とコールし旗を動かして主審に知らせる。",category:"text"},
+  {id:140,title:"Q140",text:"線審がノータッチBの動作を行う状況はどのような場合か。",animation:"hit_to_floor",choices:["外野プレイヤーが故意にボールを蹴った場合", "外野の最後の接触部位が手以外でアウト・オブ・バーンズ", "外野プレイヤーが手でキャッチできなかった場合", "外野プレイヤーが体でボールを止めた場合"],correct:1,rule:"審判テキスト線審の動作",explain:"ノータッチBは外野プレイヤーの最後に触れた部位が手以外（足等）で直接アウト・オブ・バーンズになった場合に、ノータッチAの動作に加えて胸に手をおく。",category:"text"},
+  {id:141,title:"Q141",text:"試合中に「指導」を行う場合、どのような状況か。",animation:"hit_to_floor",choices:["軽度なマナー違反を犯したプレイヤー", "重大なマナー違反をした場合に行う", "アウト判定に異議を唱えた場合に行う", "ファールを繰り返した場合に行う"],correct:0,rule:"第405条",explain:"指導は軽度なマナー違反に対して行われ、改善されない場合にテクニカルファールが適用される。",category:"rule"},
+  {id:142,title:"Q142",text:"ボールの空気圧の確認はいつ行うか。",animation:"hit_to_floor",choices:["試合ごとに主審がコート上で計測する", "計時員が各試合前に計測する", "審判員は大会前", "コートマスターが開会式後に計測する"],correct:2,rule:"審判テキスト第3章",explain:"審判員は大会前にボールの空気圧を計測する。",category:"text"},
+  {id:143,title:"Q143",text:"プレイヤーの整列（集合）の合図はどのように行うか。",animation:"hit_to_floor",choices:["両手を肩の高さで前方に伸ばし笛「ピーッ」＋「集合」", "「ピッ」（短く1回）", "「ピッピーッ」（短く＋長く）", "吹笛なし"],correct:0,rule:"審判テキスト主審の手順",explain:"集合の際は「集合」のコール終了後まで両手を伸ばしたままの状態を維持する。",category:"text"},
+  {id:144,title:"Q144",text:"試合終了間際のアウトに関わる投球に関して主審はどうすべきか。",animation:"hit_to_floor",choices:["主審が単独で判断する", "有効か否かをコートマスターに必ず確認する", "副審に確認する", "記録員に確認する"],correct:1,rule:"審判テキスト主審の留意点",explain:"試合終了間際の投球については、有効か否かをコートマスターに必ず確認しなければならない。",category:"text"},
+  {id:145,title:"Q145",text:"ジャンパーの選手番号の確認はどのように行うか。",animation:"hit_to_floor",choices:["主審と副審がアイコンタクトにて確認し合う", "大声でコールする", "旗で合図する", "直接確認に行く"],correct:0,rule:"審判テキスト主審の手順",explain:"ジャンパーの選手番号確認は主審と副審のアイコンタクトにて行う。",category:"text"},
+  {id:146,title:"Q146",text:"オフィシャルタイムアウトが宣言された際、内野プレイヤーをどのようにするか。",animation:"hit_to_floor",choices:["現位置に座らせる", "ベンチに戻らせる", "センターラインに集合させる", "外野ラインに沿って並ばせる"],correct:0,rule:"審判テキスト主審の留意点",explain:"オフィシャルタイムアウト宣言時は内野プレイヤーを現位置に座らせる（試合終了時も同様）。",category:"text"},
+  {id:147,title:"Q147",text:"禁止用具として規定されているものは何か（例を5つ）。",animation:"ref_hit",choices:["スパイクシューズ・グローブ・滑り止め・アクセサリー・主審が危険と判断した物", "サポーター・ヘルメット・手袋・テーピング・スパイクシューズ", "アクセサリー・膝当て・軍手・長袖シャツ・スパイクシューズ", "サンダル・グローブ・マスク・帽子・アクセサリー"],correct:0,rule:"第302条",explain:"禁止用具は①スパイクシューズ②グローブ③滑り止めと判断される物④アクセサリー等⑤主審が危険と判断した物の5つ。サポーターやテーピング・膝当て等は禁止用具に該当しない。",category:"rule"},
+  {id:148,title:"Q148",text:"ペナルティーベンチはどこに設置されるか。",animation:"hit_to_floor",choices:["副審後方のプレイヤーズゾーン外に1m正方形", "主審後方のプレイヤーズゾーン外に1m正方形で設置", "主審後方のインプレイゾーン内に設置", "コートの四隅にそれぞれ設置"],correct:1,rule:"第205条",explain:"ペナルティーベンチは主審後方のプレイヤーズゾーン外に設置される。",category:"rule"},
+  {id:149,title:"Q149",text:"センターサークルの大きさは（小学生・中学生女子の場合）。",animation:"hit_to_floor",choices:["半径2.0メートルの円", "半径1.5メートルの円", "半径1.0メートルの円", "直径1.5メートルの円"],correct:1,rule:"第203条①",explain:"小学生・中学生女子は半径1.5メートル、その他のクラスは半径1.5〜2.0メートル以内。",category:"rule"},
+  {id:150,title:"Q150",text:"プレイヤーズゾーンはどのように構成されるか。",animation:"hit_to_floor",choices:["インプレイゾーンとボールデッドゾーンを合わせた区域", "内野エリアと外野エリアのみ（ラインを除く）", "インプレイゾーン", "内野エリアとボールデッドゾーンを合わせた区域"],correct:2,rule:"第201条2）",explain:"プレイヤーズゾーン＝インプレイゾーン（内野＋外野＋ライン）＋ボールデッドゾーン。",category:"rule"},
+  {id:151,title:"Q151",text:"ボールデッドゾーンの幅は外野ラインから何メートルか。",animation:"hit_to_floor",choices:["1メートル", "2メートル", "3メートル", "1.5メートル"],correct:1,rule:"第201条3）",explain:"プレイヤーズゾーンは外野ラインから2メートルとする。",category:"rule"},
+  {id:152,title:"Q152",text:"ラインの幅は何センチメートルか。",animation:"hit_to_floor",choices:["3センチ以上5センチ以内", "5センチ以上10センチ以内", "10センチ", "5センチメートル以上7センチメートル以内"],correct:3,rule:"第201条4）",explain:"ラインの幅は5〜7センチメートル以内で、プレイに危険のない材質のものを用いる。",category:"rule"},
+  {id:153,title:"Q153",text:"チームのプレイヤー登録人数の範囲は何名か。",animation:"hit_to_floor",choices:["11名", "10名", "9名", "12名以上20名以内"],correct:3,rule:"第102条1）",explain:"チームはプレイヤー12名以上20名以内とチーム役員（監督・コーチ・マネージャー）最大3名で構成される。",category:"rule"},
+  {id:154,title:"Q154",text:"監督の資格条件は何か。",animation:"hit_to_floor",choices:["プレイヤーであれば未成年でも可", "高校生以上であれば可", "資格保有者であれば年齢不問", "成人でなければならない"],correct:3,rule:"第102条2）",explain:"監督はどのクラスも成人でなければならない。",category:"rule"},
+  {id:155,title:"Q155",text:"計時員はジャンプボール時いつ時計をスタートさせるか。",animation:"hit_to_floor",choices:["主審が「ジャンプボール」とコールした瞬間", "ジャンプボールの際、ボールが主審の手を離れた瞬間", "ボールがジャンパーの手に触れた瞬間", "主審の笛が鳴った瞬間"],correct:1,rule:"第504条2）①",explain:"計時員はボールが主審の手を離れた瞬間に時計をスタートさせる。",category:"rule"},
+  {id:156,title:"Q156",text:"試合終了後のスコア記録用紙に必要なサインは何か。",animation:"hit_to_floor",choices:["コートマスターのみがサインする", "主審のみがサインする", "主審と両チームの監督のサイン", "両チームの監督のみがサインする"],correct:2,rule:"第503条①・第602条⑦",explain:"記録用紙は主審及び監督の最終確認（署名）を得て、コートマスターが確認・署名する。",category:"rule"},
+  {id:157,title:"Q157",text:"内野プレイヤーがボールを保持したままセンターラインを踏んだ（越えてはいない）。何のファールになるか。",animation:"overline",choices:["ファール（オーバーライン）", "ファール（アウトプレイ）", "ファールなし（踏んだだけで越えていないため）", "ボールデッド"],correct:0,rule:"第904条",explain:"インプレイ中にボールを保持したプレイヤーがラインを「踏んだり越えたりしてはならない」（第904条）。越えていなくても踏んだ時点でオーバーラインファールとなる。",category:"rule"},
+  {id:158,title:"Q158",text:"内野プレイヤーが自チームのサイドラインを踏んでボールを保持した場合はどうなるか。",animation:"overline",choices:["ファール（オーバーライン）", "ファール（ヘッドアタック）", "ファール（キープ・フォー・ファイブ）", "ファール（フライングスロー）"],correct:0,rule:"第904条",explain:"内野プレイヤーがボールを保持したままサイドラインを踏んだり越えたりするとオーバーラインファール。",category:"rule"},
+  {id:159,title:"Q159",text:"インプレイゾーンのライン上に静止しているボールはどのような扱いになるか。",animation:"still_ball",choices:["ボールデッドとなり主審の指示で再開する", "ルーズボールとして扱われ、ファールなくキャッチした時点で支配権が発生する", "アウト・オブ・バーンズとみなし相手内野に支配権が移動する", "ラインを踏んだ側のチームにオーバーラインが適用される"],correct:1,rule:"第810条1）⑤",explain:"センターラインおよびインプレイゾーンのライン上を転がっているまたは静止しているボールはルーズボール扱いとなり、ファールなくキャッチした時点でそのプレイヤーに支配権が発生する（第810条1）⑤）。",category:"rule"},
+  {id:160,title:"Q160",text:"内野プレイヤーがボールを保持したまま転倒しラインを越えた。ファールになるか。",animation:"overline",choices:["ファール（オーバーライン）", "ファール（フライングタップ）", "ファール（ダブルタップ）", "ファール（アウトプレイ）"],correct:0,rule:"第904条",explain:"ボールを保持したままラインを踏んだり越えたりした場合はオーバーラインファール。転倒による場合も適用される。",category:"rule"},
+  {id:161,title:"Q161",text:"外野プレイヤーが相手内野プレイヤーをアウトにした後、すぐに内野に移動せず、次のプレイでもう一度アタックしてアウトを取った。内野復帰権は何回分発生するか。",animation:"return_to_inner",choices:["第812条に抵触しない限り復帰権を得られる場合がある", "試合終了になった場合は復帰権は消滅する", "復帰権はいつでも保持される", "再度アウトを取らないと復帰権が消滅する"],correct:0,rule:"第816条1）・第812条",explain:"復帰権を得た後に外野に留まりプレイを続けた場合は第812条1）に該当し復帰権を放棄したとみなされる可能性がある。",category:"rule"},
+  {id:162,title:"Q162",text:"ジャンプボールで両方のジャンパーが同時にフライングタップをした場合はどうなるか。",animation:"flying_tap",choices:["プレイ続行", "外野プレイヤーから再開", "ジャンプボールをやり直す", "コインtossで決定"],correct:2,rule:"第911条・第920条",explain:"フライングタップが両者同時の場合はファールの連続として処理し、状況に応じ主審が判断する。",category:"rule"},
+  {id:163,title:"Q163",text:"オフィシャルタイムアウト後のボールの支配権はどのように決まるか。",animation:"hit_to_floor",choices:["パー（開いた手）", "人差し指を立てる", "両手を交差させる", "主審の指示による"],correct:3,rule:"第810条4）",explain:"オフィシャルタイムアウト後のボールの支配権は主審の指示によって決定される。",category:"rule"},
+  {id:164,title:"Q164",text:"試合中に負傷者が出た場合、主審はどうするか。",animation:"hit_to_floor",choices:["状況確認・監督協議のうえ交代を認める場合がある", "即座に交代を命じる", "交代は認めず退場とする", "コートマスターの指示を仰ぐ"],correct:0,rule:"第106条3）",explain:"負傷者が出た場合は主審が状況を確認し監督と協議する。交代の最終判断は監督に一任される。",category:"rule"},
+  {id:165,title:"Q165",text:"緊急プレイヤーは必ず出さなければならないか。",animation:"hit_to_floor",choices:["必ず出さなければならない", "コートマスターの判断による", "必ずしも出さなくてもよい", "2名まで緊急プレイヤーを出せる"],correct:2,rule:"第107条1）①",explain:"緊急プレイヤーは出すことができるが必須ではない。出さない場合は人数減のまま試合続行となる。",category:"rule"},
+  {id:166,title:"Q166",text:"試合中に12名のチームで唯一の外野プレイヤーが負傷した場合、どうできるか。",animation:"hit_to_floor",choices:["試合を中断して緊急プレイヤーを待つ", "外野なしで試合を続行する", "主審の判断で外野を2名補充できる", "内野から1名を外野プレイヤーとして配置できる"],correct:3,rule:"第107条1）②",explain:"唯一の外野プレイヤーが負傷した場合の特例。内野から外野に1名移動させることができるが復帰条件がある。",category:"rule"},
+  {id:167,title:"Q167",text:"不完全なチームとなる条件の一つは何か（コート内人数について）。",animation:"hit_to_floor",choices:["11名以下または13名以上が確認された時点で負け", "10名以下になった時点で負け", "内野プレイヤーが0名になった時点で負け", "外野プレイヤーが0名になった時点で負け"],correct:0,rule:"第706条③",explain:"ジャンプボールから試合終了まで12名揃っていない場合は不完全なチームとなる。",category:"rule"},
+  {id:168,title:"Q168",text:"試合放棄とみなされる条件は何か。",animation:"hit_to_floor",choices:["試合中に1名退場した場合", "遅刻が5分を超えた場合", "セット間に交代を拒否した場合", "プレイヤーの整列"],correct:3,rule:"第705条①",explain:"12名揃わなかった場合は試合放棄とみなし相手チームを不戦勝とする。",category:"rule"},
+  {id:169,title:"Q169",text:"不戦勝の場合のセットカウントは（3セットマッチ）。",animation:"hit_to_floor",choices:["セットカウント1対0・内野人数6対0", "セットカウント2対0・内野人数12対0", "セットカウント2対0・各セット内野人数11対0", "セットカウント3対0・内野人数11対0"],correct:2,rule:"第705条③",explain:"3セットマッチの場合は不戦勝チームがセットカウント2対0、内野人数は11対0となる。",category:"rule"},
+  {id:170,title:"Q170",text:"キャプテンが不在の場合、誰がキャプテンを代行できるか。",animation:"hit_to_floor",choices:["監督が指名した役員のみ代行できる", "コートマスターが代行する", "他のプレイヤーが代行できる", "代行は認められず試合は中断"],correct:2,rule:"第103条2）",explain:"チーム登録されたキャプテンが不在の場合は他のプレイヤーが代行できる。",category:"rule"},
+  {id:171,title:"Q171",text:"ラインはコートの内側に引くことになっているが、センターラインはどうか。",animation:"hit_to_floor",choices:["センターラインは内野を二等分した線とする", "センターラインもコートの内側に引く", "センターラインはコートの外側に引く", "センターラインは外野エリアを二等分する"],correct:0,rule:"第201条5）",explain:"ラインはコートの内側に引く。ただしセンターラインは内野を二等分した線とする。",category:"rule"},
+  {id:172,title:"Q172",text:"審判員（主審）はインプレイゾーンに入ってよいか。",animation:"hit_to_floor",choices:["必要でない限り入ったり線を踏んではならない", "判定のためなら自由に入ってよい", "主審のみ入ることができる", "タイム要求時は入ることができない"],correct:0,rule:"審判テキスト審判員の心得",explain:"審判員は必要でない限りインプレイゾーンに入ったり線を踏んではならない。",category:"text"},
+  {id:173,title:"Q173",text:"審判員はボールをどのように扱うべきか。",animation:"hit_to_floor",choices:["手・足どちらで扱ってもよい", "プレイヤーが触れない場所に置く", "手で扱う", "笛を吹いてから扱う"],correct:2,rule:"審判テキスト審判員の心得",explain:"審判員はプレイヤー同様、ボールは手で扱い、足で蹴る等の行為は禁止されている。",category:"text"},
+  {id:174,title:"Q174",text:"内野プレイヤーがアウトになった場合、どのエリアへ移動しなければならないか。",animation:"hit_to_floor",choices:["相手の外野エリアへ移動する", "内野に留まることができる", "自外野エリアへ移動しなければならない", "ベンチに退くことになる"],correct:2,rule:"第805条2）",explain:"アウトとなった内野プレイヤーは自外野エリアへ移動しなければならない。",category:"rule"},
+  {id:175,title:"Q175",text:"審判員がタイムの要求をする場合の線審の行動は何か。",animation:"hit_to_floor",choices:["コートサイドに立ったまま旗を上げる", "副審に手で合図する", "旗を振りながらインプレイゾーンに入り笛＋「タイム」", "笛のみ吹いて旗は使わない"],correct:2,rule:"審判テキスト線審の動作",explain:"線審がタイムを要求する場合は旗を振りながらインプレイゾーンに入り主審に知らせる。",category:"text"},
+  {id:176,title:"Q176",text:"右チーム内野プレイヤーが投げたボールを、左チーム内野プレイヤーがファールなく自エリアでキャッチした。ボールの支配権はどうなるか。",animation:"hit_to_floor",choices:["投球した右チームに支配権が戻る", "キャッチした左チームの内野プレイヤーに支配権が発生する", "ヘルドボールとなりジャンプボールで再開する", "相手の投球をキャッチしたためパスカウント1回目となる"],correct:1,rule:"第810条1）②",explain:"味方または相手のプレイヤーの投球をファールなく自エリアでキャッチした時点で、そのプレイヤーに支配権が発生する（第810条1）②）。相手の投球をキャッチした場合も同様。",category:"rule"},
+  {id:177,title:"Q177",text:"内野プレイヤーが移動中、相手チームのエリア床面に転がっているルーズボールに手で触れた。何のファールになるか。",animation:"overline",choices:["ファール（アウトプレイ）", "ファール（オーバーライン）", "ファール（ホールディング）", "ファールなし（触れても問題ない）"],correct:2,rule:"第905条",explain:"インプレイ中、相手チームのエリア（床面）にあるルーズボールに触れてはならない（第905条・ホールディング）。ただし空中にあるボールはこの限りでない。",category:"rule"},
+  {id:178,title:"Q178",text:"外野プレイヤーがボールを投げ（ワンタッチではなくアタック相当の投球）、直接相手の外野プレイヤーに当たった。ワンタッチになるか。",animation:"outfield_to_outfield",choices:["ワンタッチ成立（外野同士でも成立）", "ワンタッチにならない", "ノータッチとして相手内野に支配権が移動", "アウト・オブ・バーンズとして相手外野に支配権が移動"],correct:1,rule:"第802条・第805条",explain:"ワンタッチは外野プレイヤーが最後に手でボールに触れ直接アウト・オブ・バーンズになった場合に成立する。相手外野へのアタックにはアウトはない。",category:"rule"},
+  {id:179,title:"Q179",text:"副審がアドバンテージを表示する場合の動作は何か。",animation:"hit_to_floor",choices:["笛「ピーッ」を吹いて腕を上げる", "両腕を水平に広げる", "旗を振りながら腕を上げる", "ファール動作と同様に片腕を天に垂直に上げた状態"],correct:3,rule:"審判テキスト副審の動作",explain:"副審のアドバンテージ表示は主審に準じた動作で行う。",category:"text"},
+  {id:180,title:"Q180",text:"試合中、相手チームの外野ラインを越えてボールを保持したまま内野エリアに入った外野プレイヤーにはどのファールが適用されるか。",animation:"illegal_move",choices:["ファール（オーバーライン）", "アウトプレイ", "ファール（ホールディング）", "プレイ続行"],correct:1,rule:"第916条",explain:"インプレイ中、プレイヤーは相手エリアでプレイしてはならない（アウトプレイ）。",category:"rule"},
+  {id:181,title:"Q181",text:"主審はアウトを「確認してから宣告」することが求められている。「アウトかな？」という宣告はできるか。",animation:"hit_to_floor",choices:["できる", "条件付きで可", "できない", "主審の判断による"],correct:2,rule:"審判テキスト主審の留意点",explain:"主審はアウトを確認（目または耳で）し宣告する。「アウトかな？」は宣告してはならない。",category:"text"},
+  {id:182,title:"Q182",text:"ファールの判定は各審判員に委ねてよいか、それとも主審がすべて判定するか。",animation:"ref_hit",choices:["主審が全ファールの判定権を持つが、各審判の職務分担に則り担当審判の判定を尊重する", "主審はアウト判定のみ行い、ファールは副審と線審が判定する", "主審・副審・線審が独立して判定し、異なった場合は多数決による", "各審判員が独立して判定し、主審は関与しない"],correct:0,rule:"第602条・審判テキスト主審の留意点",explain:"主審は試合の全ての罰則を判定する権限を持つ。ただし審判個々の職務分担に則って行動し判定することが原則で、判定はその判定すべき審判に託す。各審判員が見落としたアウト・ファールについては副審・線審が補佐できる。",category:"text"},
+  {id:183,title:"Q183",text:"試合終了後、記録員が作成した記録用紙の内容を確認しサインするのは誰か。",animation:"ref_hit",choices:["主審のみがサインする", "コートマスターのみがサインする", "主審・両チームの監督がサインし、その後コートマスターが確認・サインする", "副審と線審が確認しコートマスターがサインする"],correct:2,rule:"第502条1）③・第602条⑦",explain:"記録用紙は記録員が作成し、主審および両チームの監督が最終確認（サイン）を行う。その後コートマスターが内容を確認してサインする。主審のみ・コートマスターのみではない点に注意。",category:"rule"},
+  {id:184,title:"Q184",text:"「一連の動作」の終了とはどのような状態か。",animation:"hit_to_floor",choices:["ボールを保持してから投球するまでの動作", "投球に対しボールに触る準備体勢から触れた後までの動作", "キャッチしてから5秒以内の動作全体", "フィールドに入ってからアウトになるまでの動作"],correct:1,rule:"審判テキスト線審（一連の動作とは）",explain:"一連の動作はキャッチの過程全体を指す。この間にラインを越えても一連の動作として扱われる場合がある。",category:"text"},
+  {id:185,title:"Q185",text:"インプレイゾーンで審判員にボールが当たった後、直接アウト・オブ・バーンズになった場合の支配権は何か。",animation:"hit_to_floor",choices:["前に触ったプレイヤーに第810条2）②③を適用", "プレイ続行（故意でないため）", "ボールデッドとして主審が処理", "ファール（インターフェアー）"],correct:0,rule:"第810条6）（審判テキストにも記載）",explain:"審判員に当たってその後直接アウト・オブ・バーンズになった場合も前に触ったプレイヤーに対するルールを適用する。",category:"text"},
+  {id:186,title:"Q186",text:"右チームの外野プレイヤーが投球したボールを、同じ右チームの内野プレイヤーがキャッチした。パスカウントは増えるか。",animation:"fivepass",choices:["増える（外野→内野のキャッチもパスカウントの対象）","増えない（外野から内野へのパスはカウント対象外）","消滅する（外野が投げたボールはパスカウントをリセットする）","2回分増える（投げた時点と受けた時点でそれぞれカウント）"],correct:0,rule:"第804条②",explain:"味方の外野プレイヤーが投球したボールを内野プレイヤーがキャッチした場合も、内野→外野のパスと同様にパスカウントの対象となる（第804条②）。",category:"rule"},
+  {id:187,title:"Q187",text:"ヘッドアタックのコールをした後、主審は何を報告するか（審判テキストに記載）。",animation:"hit_to_floor",choices:["すぐに試合を再開する", "当該プレイヤーに警告を提示する", "ヘッドアタック後の報告", "記録員に報告してから支配権を指示する"],correct:2,rule:"審判テキスト統一基本動作",explain:"ヘッドアタックが発生した場合は、主審は所定の報告手続きを行う。",category:"jitsugi"},
+  {id:188,title:"Q188",text:"センターサークルはどのような場面で使用されるか。",animation:"flying_tap",choices:["センターサークルでのフリースロー", "コインtossで使用エリアを決める", "試合開始時のみ使用される", "ジャンプボール"],correct:3,rule:"第203条・第814条",explain:"センターサークルはジャンプボール時にジャンパーが構える位置として使用される。",category:"rule"},
+  {id:189,title:"Q189",text:"外野プレイヤーがボールを弾いてワンタッチを成立させた後、そのボールを味方の外野プレイヤーがキャッチした。ダブルパスになるか。",animation:"fivepass",choices:["ダブルパスになる（外野同士のキャッチはダブルパス）", "ならない（ワンタッチ後のキャッチは例外的に認められる）", "ならない（外野プレイヤー同士のやりとりにダブルパスは適用されない）", "ならない（弾いた時点でイリーガル・スローが適用済みのため）"],correct:0,rule:"第917条②",explain:"外野プレイヤーはワンタッチの特例が認められているため手で弾いた時点ではファールにならない。しかしその弾いたボールを味方がキャッチするとダブルパスとなる（第917条②）。",category:"rule"},
+  {id:190,title:"Q190",text:"外野プレイヤーがボールを弾いてワンタッチを成立させた後、そのボールが直接相手の内野プレイヤーに当たった場合、アウトになるか。",animation:"hit_to_floor",choices:["アウトにならない", "アウトになる", "ファール（インターフェアー）", "ヘルドボール"],correct:0,rule:"第917条②",explain:"外野プレイヤーが弾いたボールが直接相手の内野プレイヤーに当たってもアウトにはならない（イリーガル・スローの特例）。",category:"rule"},
+  {id:191,title:"Q191",text:"内野プレイヤーが自分で投げたボールを自分でキャッチした場合、パスカウントは増えるか。",animation:"hit_to_floor",choices:["増える", "増えない", "消滅する", "2回分増える"],correct:1,rule:"第804条（パスの定義は内野と外野の間の投球とキャッチ）",explain:"パスは内野プレイヤーと外野プレイヤーの間で行われるもの。自己のキャッチはパスカウント対象外。",category:"rule"},
+  {id:192,title:"Q192",text:"複数セットの試合で警告（イエローカード）の累積はどの範囲で有効か。",animation:"yellow_to_red",choices:["その試合中（複数セット全て）", "そのセット中のみ", "その大会中ずっと", "その日の試合中のみ"],correct:1,rule:"審判テキスト第4章",explain:"警告の累積はそのセット中有効。2度目の警告で退場となる。なお退場（レッドカード）の効力はその試合中（複数セットに渡って）有効である点と混同しないよう注意。",category:"text"},
+  {id:193,title:"Q193",text:"外野プレイヤーが内野プレイヤーに投球してアウトを取ったが、そのボールが床に接する前に相手の別の内野プレイヤーがキャッチした。どうなるか。",animation:"hit_to_floor",choices:["アウトは取り消し", "アウトが確定する（バウンドに関わらず）", "ヘルドボールで再開", "アドバンテージ適用でプレイ続行"],correct:0,rule:"第805条1）③・第806条1）（外野からの投球も同様の原則が適用）",explain:"ボールがコート等に接する前に相手がファールなくキャッチした場合、アウトは確定しない。",category:"rule"},
+  {id:194,title:"Q194",text:"アウトプレイのファール後、ボールの支配権はどうなるか。",animation:"illegal_move",choices:["相手の外野に支配権移動", "元の保持者に支配権", "ジャンプボールで決定", "相手の内野に移動する"],correct:3,rule:"第916条",explain:"アウトプレイのファールが確定した場合、ボールの支配権は相手の内野に移動する。",category:"rule"},
+  {id:195,title:"Q195",text:"6審全員が協議しても判断がつかない場合はどうするか。",animation:"hit_to_floor",choices:["主審が単独で判断する", "副審の多数決で決める", "主審からの要請があればコートマスターが助言できる", "コートマスターが直接判定する"],correct:2,rule:"第502条3）",explain:"全審判員（6審）の協議によりプレイに関する処理の判断がつかない場合、主審より要請があった場合に限りコートマスターが助言できる。",category:"rule"},
+  {id:196,title:"Q196",text:"試合中に審判員はベンチから離れることができるか（控えプレイヤー・監督等について）。",animation:"hit_to_floor",choices:["ベンチからの移動は自由", "試合中はベンチの出入りに制限はない", "コートマスターの許可のみ必要", "審判員またはゲームオフィシャルの許可なく離れてはならない"],correct:3,rule:"第204条2）",explain:"試合中、監督および控えプレイヤー等は審判員またはゲームオフィシャルの許可なくベンチから離れてはならない。",category:"rule"},
+  {id:197,title:"Q197",text:"ジャンプボールでジャンパーは何をタップするのか。",animation:"flying_tap",choices:["掌で軽くボールを叩く", "手のひら全体でボールを押す", "拳でボールを叩く", "指先でボールを弾く"],correct:0,rule:"第814条1）④",explain:"ジャンパーは掌で軽くボールを叩く（タップする）動作を行う。",category:"rule"},
+  {id:198,title:"Q198",text:"「ヴィクトリーポイント（Vポイント）ゲーム」はどのような採用条件で実施されるか。",animation:"hit_to_floor",choices:["JDBA公式試合では必ず採用する", "大会規定により採用する", "主審の判断で採用できる", "コートマスターが直前に決定する"],correct:1,rule:"審判テキスト統一基本動作（記載事項）",explain:"Vポイントゲームは大会により採用の有無が異なる。採用する場合は別途定める方法で実施する。",category:"jitsugi"},
+  {id:199,title:"Q199",text:"外野プレイヤーが内野に復帰した後、再度アウトになった場合はどうなるか。",animation:"hit_to_floor",choices:["外野プレイヤーとして再外野復帰はできない", "アウト後は内野プレイヤーと同様に自外野へ移動する", "元外野プレイヤーは退場となる", "内野復帰したが再アウトになっても内野に残れる"],correct:1,rule:"第805条2）",explain:"内野に復帰した元外野プレイヤーも以後は通常の内野プレイヤーとして扱われる。",category:"rule"},
+  {id:200,title:"Q200",text:"試合終了後に内野人数「0（ゼロ）」を示すとき、正しい手の形はどれか。",animation:"end_buzzer",choices:["片手でジャンケンのグー（握りこぶし）","片手でジャンケンのパー（5本指を広げた状態）","両手で輪（〇）を作る","両手でジャンケンのグーを作る"],correct:0,rule:"審判テキスト・試合終了時の内野人数の報告について",explain:"内野人数「0」は右手（または左手）でジャンケンのグーで示す。「1」は人差し指1本、「5」はパー、「6」はパー＋人差し指1本という具合に1〜12まで決まった手の形がある。",category:"text"},
+  {id:201,title:"主審の吹笛①",text:"主審がアウトを宣告するときの吹笛はどれか。",animation:"hit_to_floor",choices:["ピッ（短く1回）", "ピーッ（長く1回）", "ピッピーッ（短く＋長く）", "吹笛なし"],correct:0,rule:"審判テキスト・主審の動作",explain:"アウトの吹笛は「ピッ」（短く1回）。ファールは「ピーッ」（長く1回）、試合終了は「ピッピーッ」と使い分ける。",category:"text"},
+  {id:202,title:"主審の吹笛②",text:"主審がファールを宣告するときの吹笛はどれか。",animation:"overline",choices:["ピッ（短く1回）", "ピーッ（長く1回）", "ピッピーッ（短く＋長く）", "吹笛なし"],correct:1,rule:"審判テキスト・主審の動作",explain:"ファール宣告の吹笛は「ピーッ」（長く1回）。",category:"text"},
+  {id:203,title:"主審の吹笛③",text:"主審が試合終了を宣告するときの吹笛はどれか。",animation:"end_buzzer",choices:["ピッ（短く1回）", "ピーッ（長く1回）", "ピッピーッ（短く＋長く）", "吹笛なし"],correct:2,rule:"審判テキスト・主審の動作",explain:"試合終了の吹笛は「ピッピーッ」（短く＋長く）。",category:"text"},
+  {id:204,title:"主審の吹笛④",text:"主審がオフィシャルタイムアウトを宣言するときの吹笛はどれか。",animation:"ref_hit",choices:["ピッ（短く1回）", "ピーッ（長く1回）", "ピッピーッ（短く＋長く）", "吹笛なし"],correct:1,rule:"審判テキスト・主審の動作",explain:"オフィシャルタイムアウトの吹笛は「ピーッ」（長く1回）。「タイム」のコールと動作を合わせて行う。",category:"text"},
+  {id:205,title:"主審の吹笛⑤",text:"主審がタイムイン（試合再開）を告げるときの吹笛はどれか。",animation:"flying_throw",choices:["ピッ（短く1回）", "ピーッ（長く1回）", "ピッピーッ（短く＋長く）", "吹笛なし"],correct:0,rule:"審判テキスト・主審の動作",explain:"タイムインの吹笛は「ピッ」（短く1回）。",category:"text"},
+  {id:206,title:"主審の吹笛⑥",text:"アドバンテージを表示するとき、主審の吹笛はどうするか。",animation:"advantage",choices:["ピッ（短く1回）", "ピーッ（長く1回）", "ピッピーッ（短く＋長く）", "吹笛なし"],correct:3,rule:"審判テキスト・主審の動作",explain:"アドバンテージは吹笛なし・コールなし。片腕を天に垂直に上げた状態で経過を見る。",category:"text"},
+  {id:207,title:"アウトのコール",text:"主審がアウトを宣告するときのコール文言と動作の正しい組み合わせはどれか。",animation:"hit_to_floor",choices:["「アウト」とコールし両手を×に交差させる", "「○番アウト」とコールし人差し指で該当プレイヤーを指す", "「アウト」とコールし腕をグルグル回す", "「○番アウト」とコールし拳を突き上げる"],correct:1,rule:"審判テキスト・主審の動作",explain:"アウトは「○番アウト」とコールし、人差し指でアウトになったプレイヤーを指す。",category:"text"},
+  {id:208,title:"セーフのコール①",text:"通常のセーフ（ファールなし・アウト対象外）のとき、主審の動作・コールはどうするか。",animation:"hit_to_floor",choices:["「セーフ」とコールし両手を広げる", "「○番セーフ」とコールし人差し指で指す", "原則として動作・笛・コール共になし", "「セーフ」とコールし腕をグルグル回す"],correct:2,rule:"審判テキスト・主審の動作",explain:"セーフは原則として動作・笛・コール共になし。ただしアウトがファールによってセーフになる場合のみ「○番セーフ」とコールと動作を行う。",category:"text"},
+  {id:209,title:"セーフのコール②",text:"ファールによってアウトがセーフになった場合（例：ヘッドアタック）、主審はどうコールするか。",animation:"head_attack",choices:["「セーフ」のみコール", "「○番セーフ」とコールし動作を行う", "コールなし・動作のみ", "「アウト取り消し」とコール"],correct:1,rule:"審判テキスト・主審の動作",explain:"ファールによりアウトがセーフになる場合は「○番セーフ」とコールと動作を行う。通常のセーフとは区別する。",category:"text"},
+  {id:210,title:"ファールコールの手順",text:"主審がファールを宣告するときの正しい手順はどれか。",animation:"overline",choices:["笛を吹いてからファール名をコールし動作を行う", "コールしてから笛を吹き動作を行う", "動作を行ってから笛を吹きコールする", "笛・コール・動作を同時に行う"],correct:0,rule:"審判テキスト・主審の動作",explain:"ファール宣告は「ピーッ」の笛を吹いてからファール名をコールし、ファール動作を行う順番で行う。",category:"text"},
+  {id:211,title:"支配権の指示コール",text:"ファール後に主審が支配権を指示するときのコール例として正しいのはどれか。",animation:"overline",choices:["「○○チーム、内野（または外野）ボール」とコール", "「支配権移動」とコール", "「プレイ」とコール", "コールなし・動作のみ"],correct:0,rule:"審判テキスト・主審の動作",explain:"支配権の指示は「○○チーム、内野ボール」または「○○チーム、外野ボール」等とコールし、対象チームの方向を指す動作を行う。",category:"text"},
+  {id:212,title:"オーバーラインの動作",text:"オーバーラインファールの宣告動作として正しいのはどれか。",animation:"overline",choices:["頭を掌で2回たたく", "腕をグルグル回す", "片腕を上げた後、ライン越えを示す動作を行う", "かき寄せる動作"],correct:2,rule:"審判テキスト・主審の動作",explain:"オーバーラインは「ピーッ」の笛の後「オーバーライン」とコールし、片腕を上げてからオーバーラインを示す動作を行う。",category:"text"},
+  {id:213,title:"ヘッドアタックの動作",text:"ヘッドアタックファールの宣告動作として正しいのはどれか。",animation:"head_attack",choices:["頭を軽く掌で2回たたく", "腕をグルグル回す", "片腕を天に垂直に上げる", "かき寄せる動作"],correct:0,rule:"審判テキスト・主審の動作",explain:"ヘッドアタックは「ヘッドアタック」とコールし、頭を軽く掌で2回たたく特有の動作を行う。",category:"text"},
+  {id:214,title:"ホールディングの動作",text:"ホールディングファールの宣告動作として正しいのはどれか。",animation:"overline",choices:["頭を軽く掌で2回たたく", "腕をグルグル回す", "片腕を天に垂直に上げる", "かき寄せる動作"],correct:3,rule:"審判テキスト・主審の動作",explain:"ホールディングは「ホールディング」とコールし、かき寄せる動作を行う。",category:"text"},
+  {id:215,title:"ダブルパスの宣告動作",text:"ダブルパスファールを宣告するときの正しい動作はどれか。",animation:"double_pass",choices:["片手でチョキを作り、反対の腕で投球の動作を行う", "片手でチョキを作り、反対の手でそのチョキに触れる", "頭を軽く掌で2回たたく", "かき寄せる動作"],correct:0,rule:"審判テキスト・主審の動作",explain:"ダブルパスは「ダブルパス」とコールし、片手でチョキを作り反対の腕で投球の動作を行う。パス（投球）を2回行ったことを表す動作である。",category:"text"},
+  {id:2151,title:"ダブルタッチの宣告動作",text:"ダブルタッチファールを宣告するときの正しい動作はどれか。",animation:"out_player_hit",choices:["片手でチョキを作り、反対の手でそのチョキに触れる", "片手でチョキを作り、反対の腕で投球の動作を行う", "頭を軽く掌で2回たたく", "かき寄せる動作"],correct:0,rule:"審判テキスト・主審の動作",explain:"ダブルタッチは「ダブルタッチ」とコールし、片手でチョキを作り反対の手でそのチョキに触れる動作を行う。アウト後に再び触れたことを表す動作である。",category:"text"},
+  {id:216,title:"ファイブパスの動作",text:"ファイブパスファールの宣告動作として正しいのはどれか。",animation:"fivepass",choices:["頭を軽く掌で2回たたく", "5本の指を立てて示す動作", "片腕を天に垂直に上げる", "かき寄せる動作"],correct:1,rule:"審判テキスト・主審の動作",explain:"ファイブパスは「ファイブパス」とコールし、5本の指を立てて示す動作を行う。",category:"text"},
+  {id:217,title:"アウト・オブ・バーンズの動作",text:"アウト・オブ・バーンズを宣告するときの主審の動作はどれか。",animation:"out_of_bounds",choices:["腕をグルグル回す", "両腕の上腕を床と水平にし、前腕を肩幅で天に垂直に立て、掌を自分の顔方向に向ける", "片腕だけ真上に伸ばす", "両手を前方に突き出す"],correct:1,rule:"審判テキスト・主審の動作",explain:"アウト・オブ・バーンズの動作：両腕の上腕を床と水平（体と90度）にし、前腕を肩幅で天に垂直（体と平行）に立て、掌を自分の顔方向に向ける。笛は「ピーッ」（長く）、コールはなし。",category:"text"},
+  {id:218,title:"集合の合図",text:"主審がプレイヤーを整列させる（集合）ときの動作として正しいのはどれか。",animation:"ref_hit",choices:["笛を1回吹いて「集合」とコールするだけ", "両手の掌を床面に対して垂直にし肩の高さで前方に伸ばしながら笛「ピーッ」に続けて「集合」とコールする", "手を叩いて「集合」とコールする", "旗を振りながら「集合」とコールする"],correct:1,rule:"審判テキスト・主審の手順",explain:"集合は両手の掌を床面に対して垂直にし肩の高さで前方に伸ばしながら笛「ピーッ」に続けて「集合」とコールする。「集合」のコール終了後まで両手を伸ばしたまま維持する。",category:"text"},
+  {id:219,title:"試合開始前の手順①",text:"主審の試合開始前の手順として、ベンチ前整列時に最初に確認することは何か。",animation:"ref_hit",choices:["プレイヤーの人数確認", "チーム名を確認し対戦チームに間違いがないことを記録に告げる", "禁止用具のチェック", "ボールの空気圧確認"],correct:1,rule:"審判テキスト・主審の手順",explain:"ベンチ前整列時にまずチーム名を確認し、対戦チームに間違いがないことを記録員に告げる。",category:"text"},
+  {id:220,title:"試合開始前の手順②",text:"セットアップ後、主審が「ジャンプボール」とコールした後に行う確認の順番として正しいのはどれか。",animation:"flying_tap",choices:["線審①②③④→副審→計時員の順に確認", "副審→線審①②③④→計時員の順に確認", "計時員→記録員→副審→線審の順に確認", "確認せずにすぐトスアップ"],correct:0,rule:"審判テキスト・主審の手順",explain:"「ジャンプボール」のコール後、線審①②③④、副審、計時員（記録）の順に各審判員のチェックを行う。確認後、副審からボールを受け取る。",category:"text"},
+  {id:221,title:"試合開始前の手順③",text:"ジャンプボールのコール後、主審はいつ副審からボールを受け取るか。",animation:"flying_tap",choices:["「ジャンプボール」コール前に受け取る", "「ジャンプボール」コール後にボールを持ったままチェックを行う", "チェック完了後にボールを受け取る", "プレイヤーが配置についてから受け取る"],correct:1,rule:"審判テキスト・主審の手順",explain:"「ジャンプボール」のコール後、副審よりボールを受け取り、主審がボールを持ったままチェックを行う。",category:"text"},
+  {id:222,title:"ジャンパーの番号確認",text:"ジャンパーの選手番号の確認はどのように行うか。",animation:"flying_tap",choices:["主審が声に出して番号を読み上げる", "主審と副審がアイコンタクトにて確認し合う", "記録員が確認する", "線審が確認する"],correct:1,rule:"審判テキスト・主審の手順",explain:"ジャンパーの選手番号確認は主審と副審のアイコンタクトにて行う。",category:"text"},
+  {id:223,title:"セットアップのコール",text:"主審がセットアップを指示するときのコールは何か。",animation:"ref_hit",choices:["「スタート」", "「セットアップ」", "「ポジション」", "「スタンバイ」"],correct:1,rule:"審判テキスト・主審の手順",explain:"主審は「セットアップ」のコールで内外野にプレイヤーを配置させ、人数確認を行う。",category:"text"},
+  {id:224,title:"試合終了時の主審の行動",text:"計時員のブザーが鳴った後、主審はどうするか。",animation:"end_buzzer",choices:["そのまま試合を続ける", "主審も笛「ピッピーッ」を吹いて試合終了を宣告する", "コートマスターの合図を待つ", "副審に確認してから終了を宣告する"],correct:1,rule:"審判テキスト・主審の手順",explain:"試合終了の合図が計時員のブザーであっても、主審は笛「ピッピーッ」を吹いて試合終了を宣告する。",category:"text"},
+  {id:225,title:"試合終了間際の投球確認",text:"試合終了間際のアウトに関わる投球について主審はどうすべきか。",animation:"end_buzzer",choices:["主審の判断のみで有効・無効を決める", "有効か否かをコートマスターに必ず確認する", "副審に確認する", "プレイヤーのアピールを待つ"],correct:1,rule:"審判テキスト・主審の留意点",explain:"試合終了間際のアウトに関わる投球については、有効か否かをコートマスターに必ず確認しなければならない。",category:"text"},
+  {id:226,title:"試合終了後の内野人数報告",text:"試合終了後、主審は内野人数をどのように示すか。「0（ゼロ）」の示し方として正しいのはどれか。",animation:"end_buzzer",choices:["両手で×を作る", "片手で輪（〇）を作る", "右手（または左手）でジャンケンのグー", "両手を開いたまま上に上げる"],correct:2,rule:"審判テキスト・主審の動作（内野人数報告）",explain:"内野人数「0」は右手（または左手）でジャンケンのグーで示す。",category:"text"},
+  {id:227,title:"内野人数の示し方（6人）",text:"試合終了後、内野人数「6」を示すときの正しい動作はどれか。",animation:"end_buzzer",choices:["両手をパーにして示す（10を示してから引く）", "一方の手をパーにし、もう一方で人差し指1本を立てる", "両手でそれぞれ3本ずつ指を立てる", "グーを出してから人差し指と中指と薬指の3本を立てる"],correct:1,rule:"審判テキスト・主審の動作（内野人数報告）",explain:"「6」は一方の手をパー（5）にし、もう一方で人差し指1本（1）を立てる。同様に「7」はパー＋2本、「8」はパー＋3本、「9」はパー＋4本、「10」は両手パーで示す。",category:"text"},
+  {id:228,title:"警告（イエローカード）の宣告手順",text:"主審が警告（イエローカード）を宣告するときの正しい手順はどれか。",animation:"yellow_to_red",choices:["すぐにイエローカードを提示する", "笛を吹いてオフィシャルタイムアウトを宣言し、プレイヤーに近づいてイエローカードを提示する", "コートマスターに報告してから提示する", "副審に確認してから提示する"],correct:1,rule:"審判テキスト・統一基本動作",explain:"警告はオフィシャルタイムアウトを宣言し、プレイヤーに近づいてイエローカードを提示する手順で行う。",category:"jitsugi"},
+  {id:229,title:"退場（レッドカード）2枚目の手順",text:"同一セット中に2度目の警告となる場合（退場）、主審はどのように宣告するか。",animation:"yellow_to_red",choices:["イエローカードを提示してからレッドカードを提示する", "レッドカードのみを提示する", "イエローカードとレッドカードを同時に提示する", "コートマスターにレッドカードを提示させる"],correct:0,rule:"審判テキスト・統一基本動作",explain:"警告2枚目による退場は、イエローカードを提示してからレッドカードを提示する（2枚提示）手順で行う。",category:"jitsugi"},
+  {id:230,title:"一発退場の手順",text:"暴力行為等による一発退場の場合、主審はどのように宣告するか。",animation:"yellow_to_red",choices:["イエローカードを提示してからレッドカードを提示する", "レッドカードのみを提示する", "イエローカードとレッドカードを同時に提示する", "コートマスターにレッドカードを提示させる"],correct:1,rule:"審判テキスト・統一基本動作",explain:"一発退場（著しくスポーツマンシップに反する行為等）の場合はレッドカードのみを提示する。",category:"jitsugi"},
+  {id:231,title:"副審のアドバンテージ表示",text:"副審がアドバンテージを表示するときの動作はどれか。",animation:"advantage",choices:["旗を大きく振る", "ファール動作と同様に片腕を天に垂直に上げた状態で保持する（笛・コールなし）", "笛を吹いてから腕を上げる", "主審に向かって手を差し出す"],correct:1,rule:"審判テキスト・副審の動作",explain:"副審のアドバンテージは、ファール動作と同様に片腕を天に垂直に上げた状態で保持する（笛・コールなし）。解除の場合は腕を下ろす。",category:"text"},
+  {id:232,title:"副審のタイムアウト要求",text:"副審がオフィシャルタイムアウトを要求するときの動作はどれか。",animation:"ref_hit",choices:["旗を振りながら「タイム」とコールする", "笛「ピーッ」を吹き主審のオフィシャルタイムアウト動作と笛を吹き、インプレイゾーンに入る", "腕を頭の上で交差させる", "コートマスターに合図する"],correct:1,rule:"審判テキスト・副審の動作",explain:"副審がタイムを要求するときは、主審のオフィシャルタイムアウトの動作と笛を吹き、インプレイゾーンに入る。",category:"text"},
+  {id:233,title:"副審のセンターライン確認義務",text:"副審がセンターラインの確認について守らなければならないことは何か。",animation:"overline",choices:["センターラインは主審のみが確認すればよい", "いかなることがあってもセンターラインを視野から離してはならない", "センターラインの確認は線審に任せてよい", "ボールがある方向だけ見ていればよい"],correct:1,rule:"審判テキスト・副審の留意点",explain:"センターラインは副審以外に補佐する審判がいないため、副審はいかなることがあってもセンターラインを視野から離してはならない。",category:"text"},
+  {id:234,title:"副審のパスカウント補佐",text:"副審がパスカウントについて行うべきことはどれか。",animation:"fivepass",choices:["副審が単独でパスカウントを行う", "アドバンテージを念頭に入れ、視野を広げてオーバーラインを補佐する", "ボールの行方のみを追う", "パスカウントは記録員が行う"],correct:1,rule:"審判テキスト・副審の留意点",explain:"副審はオーバーラインに関してアドバンテージがあることを念頭に入れ、ラインの一点を見るのではなく視野を広げるよう工夫する。",category:"text"},
+  {id:235,title:"線審のワンタッチコール",text:"線審がワンタッチを宣告するときのコールとして正しいのはどれか。",animation:"out_of_bounds",choices:["「アウト・オブ・バーンズ」", "「○番ワンタッチ」", "「タッチ」", "「セーフ」"],correct:1,rule:"審判テキスト・線審の動作",explain:"線審はワンタッチを確認した場合「○番ワンタッチ」とコールし、旗を動かして主審に知らせる。",category:"text"},
+  {id:236,title:"線審のノータッチB動作",text:"線審がノータッチBの動作を行う状況はどのような場合か。",animation:"out_of_bounds",choices:["外野プレイヤーの手が最後にボールに触れてアウト・オブ・バーンズになった場合", "外野プレイヤーの最後に触れた部位が手以外で直接アウト・オブ・バーンズになった場合", "内野プレイヤーがラインを踏んだ場合", "ボールが天井に当たった場合"],correct:1,rule:"審判テキスト・線審の動作",explain:"ノータッチBは外野プレイヤーの最後に触れた部位が手以外（足等）で直接アウト・オブ・バーンズになった場合。ノータッチAの動作に加えて胸に手をおく。",category:"text"},
+  {id:237,title:"線審のタイムアウト要求",text:"線審がオフィシャルタイムアウトを要求するときの動作はどれか。",animation:"ref_hit",choices:["旗を振りながらインプレイゾーンに入り笛「ピーッ」を吹き「タイム」とコールする", "笛を吹かず旗のみを上げる", "コートサイドに立ったまま旗を振る", "副審に伝えてタイムを要求してもらう"],correct:0,rule:"審判テキスト・線審の動作",explain:"線審がタイムを要求するときは旗を振りながらインプレイゾーンに入り笛「ピーッ」を吹いて「タイム」とコールする。",category:"text"},
+  {id:238,title:"線審の旗の扱い",text:"線審がファールの旗動作を行った後、いつ旗を降ろすか。",animation:"overline",choices:["ファール動作が終わったらすぐ降ろす", "主審が支配権の指示を行うまで降ろさない", "コートマスターの合図があったら降ろす", "次のプレイが始まったら降ろす"],correct:1,rule:"審判テキスト・線審の留意点",explain:"線審は旗を主審が支配権の指示を行うまで降ろさない。",category:"text"},
+  {id:239,title:"線審の笛の扱い",text:"線審は笛をどのように携帯するか。",animation:"ref_hit",choices:["ポケットに入れておく", "常に手に持っておく", "常に口にくわえておく（コール時は笛を口から離す）", "首から下げておく"],correct:2,rule:"審判テキスト・線審の留意点",explain:"線審は笛を常に口にくわえておく。コール時は笛を口から離す。",category:"text"},
+  {id:240,title:"ヘルドボールの対応手順",text:"ヘルドボールが発生したとき、主審はまず何をするか。",animation:"held_ball",choices:["すぐにジャンプボールの準備をする", "オフィシャルタイムアウトを宣言して速やかに試合を止める", "副審に処理を任せる", "コートマスターに確認を求める"],correct:1,rule:"第808条1）",explain:"ヘルドボールが発生したとき、主審はオフィシャルタイムアウトを宣言して速やかに試合を止める。",category:"rule"},
+  {id:241,title:"ヘルドボール後の再開（内野同士）",text:"内野プレイヤー同士のヘルドボール後、試合はどのように再開するか。",animation:"held_ball",choices:["ボールを保持していた内野プレイヤーから再開", "掴んだ内野プレイヤー同士でジャンプボール", "センターサークルでジャンプボール", "主審がコインtossで決定"],correct:1,rule:"第808条2）②",explain:"内野プレイヤー同士がヘルドボールになった場合は、掴んだそのプレイヤー同士のジャンプボールで再開する。",category:"rule"},
+  {id:242,title:"ヘルドボール後の再開（内野と外野）",text:"内野プレイヤーと外野プレイヤーのヘルドボール後、試合はどのように再開するか。",animation:"held_ball",choices:["その内野プレイヤーより試合を再開", "その外野プレイヤーより試合を再開", "ジャンプボールで再開", "コートマスターが決定"],correct:0,rule:"第808条2）①",explain:"内野プレイヤーと外野プレイヤーがヘルドボールになった場合は、その内野プレイヤーより試合を再開する。",category:"rule"},
+  {id:243,title:"オフィシャルタイムアウト時の内野プレイヤー",text:"オフィシャルタイムアウトが宣言されたとき、主審は内野プレイヤーをどのようにさせるか。",animation:"ref_hit",choices:["ベンチに戻らせる", "現位置に立ったまま待機させる", "現位置に座らせる", "センターラインに集合させる"],correct:2,rule:"審判テキスト・主審の留意点",explain:"オフィシャルタイムアウト宣言時は内野プレイヤーを現位置に座らせる。試合終了時も同様。",category:"text"},
+  {id:244,title:"オフィシャルタイムアウト後の再開",text:"オフィシャルタイムアウト後のボールの支配権はどのように決まるか。",animation:"ref_hit",choices:["タイムアウト前に支配権を持っていたチームに戻す", "ジャンプボールで決定する", "主審の指示による", "コートマスターが決定する"],correct:2,rule:"第810条4）",explain:"オフィシャルタイムアウト後のボールの支配権は主審の指示による。",category:"rule"},
+  {id:245,title:"ボールアップ（試合再開）の手順",text:"内野から試合を再開するとき（ボールアップ）の正しい手順はどれか。",animation:"flying_throw",choices:["ボールを持ったまますぐ投球する", "自エリア内で静止→ボールを頭上に上げ（ボールアップ）→主審の笛の後に投球する", "主審の笛の前にボールアップして待機し笛と同時に投球する", "副審の合図で投球する"],correct:1,rule:"第815条①",explain:"内野からの再開は、自エリア内で静止しボールを頭上に上げ（ボールアップ）、主審の笛の後に投球する。",category:"rule"},
+  {id:246,title:"タイムインの笛のタイミング",text:"主審がタイムインの笛を吹くのはいつか。",animation:"flying_throw",choices:["ボールアップと同時", "支配権を指示した後、定位置（センターラインの延長上）に戻ってから", "ファール確定後すぐ", "副審の合図があってから"],correct:1,rule:"審判テキスト・主審の留意点",explain:"アウト・オブ・バーンズやファールが確定し支配権を指示した後、主審は定位置（センターラインの延長上）に戻ってタイムインの笛を吹く。",category:"text"},
+  {id:247,title:"ヘッドアタック後の報告",text:"ヘッドアタックが発生した後、主審はどのような追加手順を行うか。",animation:"head_attack",choices:["すぐに試合を再開する", "ヘッドアタック後の報告（線審・副審・コートマスターへの報告）を行う", "当たったプレイヤーの状態確認のみ行う", "記録員への報告のみ行う"],correct:1,rule:"審判テキスト・統一基本動作",explain:"ヘッドアタックが発生した場合、主審はヘッドアタック後の報告手続き（各審判員・コートマスターへの報告）を行う。",category:"jitsugi"},
+  {id:248,title:"セット終了後の主審のコール",text:"複数セットの試合でセットが終了したとき、主審はプレイヤーをベンチに戻すため何とコールするか。",animation:"ref_hit",choices:["「インターバル」", "「ベンチバック」", "「セットエンド」", "「チェンジ」"],correct:1,rule:"審判テキスト・主審の手順",explain:"複数セットの場合、各セット間はプレイヤーをベンチに戻すため「ベンチバック」のコールを行う。",category:"text"},
+  {id:249,title:"コートチェンジのタイミング",text:"3セットマッチでコートチェンジはいつ行うか。",animation:"ref_hit",choices:["第1セット終了後のみ", "2セット目以降各セットごとに行う", "第2セット終了後のみ", "最終セットのみ行う"],correct:1,rule:"第708条1）",explain:"コートチェンジは2セット目以降各セットごとに行う（原則ベンチは移動しない）。",category:"rule"},
+  {id:250,title:"審判員の事前チェック項目",text:"審判員の事前チェック項目として誤っているものはどれか。",animation:"ref_hit",choices:["笛の確認", "レッドカード・イエローカードの確認", "ボールの空気圧・個数の確認", "プレイヤーの体調確認"],correct:3,rule:"審判テキスト・審判員の事前チェック",explain:"審判員の事前チェックはユニフォーム・笛・カード・コート作成・ボールの空気圧・旗・ストップウォッチ・記録用紙・他オフィシャル用具。プレイヤーの体調確認は事前チェック項目に含まれない。",category:"text"},
+  {id:251,title:"アドバンテージ解除の動作",text:"アドバンテージを解除してファールを確定させるとき、主審はどうするか。",animation:"advantage",choices:["上げていた腕を下ろし笛「ピーッ」を吹いてファールをコールする", "腕をグルグル回す", "そのまま何もしない", "コートマスターに報告する"],correct:0,rule:"審判テキスト・主審の動作",explain:"アドバンテージを解除しファールを確定させるときは上げていた腕を下ろし、笛「ピーッ」を吹いてファール名をコールする。",category:"text"},
+  {id:252,title:"主審の定位置",text:"インプレイ中、主審の基本的な定位置はどこか。",animation:"ref_hit",choices:["センターサークルの上", "センターラインの延長上（コートサイドライン外側）", "バックライン外側の中央", "コートの四隅"],correct:1,rule:"審判テキスト・主審の留意点",explain:"主審の定位置はセンターラインの延長上（コートサイドライン外側）。ただしボールを追って常に移動し判定しやすい位置を確保する。",category:"text"},
+  {id:253,title:"主審の移動原則",text:"主審がアウト・ファール等を判定するとき、身体はどのような状態であるべきか。",animation:"ref_hit",choices:["常に走りながら判定する", "ボールを追って移動し、止まってから姿勢を正して笛・コール・動作を行う", "センターラインに立ったまま判定する", "副審の動作を見てから判定する"],correct:1,rule:"審判テキスト・主審の留意点",explain:"主審はボールを追って動き、止まってプレイを確認してから姿勢を正して笛・コール・動作で判定する。",category:"text"},
+  {id:254,title:"審判員のインプレイゾーン進入",text:"審判員がインプレイゾーンに入ってよいのはどのような場合か。",animation:"ref_hit",choices:["アウト判定をするとき", "タイムの要求をするとき（線審・副審の場合）", "いつでも自由に入ってよい", "主審の許可を得たとき"],correct:1,rule:"審判テキスト・審判員の心得",explain:"審判員は必要でない限りインプレイゾーンに入ったり線を踏んではならない。線審・副審がタイムを要求するときは旗を振りながらインプレイゾーンに入る。",category:"text"},
+  {id:255,title:"ジャンパーへのアタックのコール",text:"ジャンパーアタックファールが発生したとき、主審は何とコールするか。",animation:"flying_tap",choices:["「アウトプレイ」", "「インターフェアー」", "「ジャンパーアタック」", "「ファール」"],correct:2,rule:"第913条・審判テキスト",explain:"ジャンパーアタックファールの宣告は「ジャンパーアタック」とコールし、ファール動作（ファール動作のない場合は人に向けて）を行う。",category:"text"},
+  {id:301,title:"OT後の対応①",text:"オフィシャルタイムアウト後、試合を再開するときの正しい手順はどれか。",animation:"flying_throw",choices:["内野プレイヤーが立ち上がり次第すぐに投球する", "主審がボールの支配権を確認・指示し、ボールアップの後タイムインの笛を吹く", "副審の合図でそのまま再開する", "コートマスターの指示を待ってから再開する"],correct:1,rule:"実技統一事項・オフィシャルタイムアウト後の対応",explain:"オフィシャルタイムアウト後は主審がボールの支配権を確認・指示し、支配権を持つプレイヤーがボールアップを行い、主審のタイムインの笛の後に再開する。",category:"jitsugi"},
+  {id:302,title:"OT後の対応②",text:"オフィシャルタイムアウト継続中に、再度協議が必要と判断された場合はどうするか。",animation:"ref_hit",choices:["タイムアウトを終了してからプレイ中に協議する", "タイムアウトを継続したまま協議を続けることができる", "コートマスターの許可を得てから協議する", "副審の指示を待つ"],correct:1,rule:"実技統一事項・オフィシャルタイムアウト継続中の再協議",explain:"オフィシャルタイムアウト継続中に再度協議が必要と判断した場合は、タイムアウトを継続したまま協議を続けることができる。",category:"jitsugi"},
+  {id:303,title:"ファール後のアシストキャッチ不成立",text:"ファール発生に伴いアシストキャッチが不成立となった場合、「アウト」を確定させるときの主審の動作順序として正しいのはどれか。",animation:"head_attack",choices:["アウトのコールを先に行い、その後ファールを宣告する", "ファールを宣告し、その後アウトのコールを行う", "アウトとファールを同時にコールする", "副審にアウトのコールを任せ、主審はファールのみ宣告する"],correct:1,rule:"実技統一事項・ファール発生に伴いアシストキャッチ不成立となり「アウト」を確定させる場合",explain:"ファール発生に伴いアシストキャッチが不成立となった場合、まずファールを宣告し、その後アウトのコールを行う順序で処理する。",category:"jitsugi"},
+  {id:304,title:"コートへの正対動作",text:"主審および副審が「コートに正対して行う動作」とはどのような場面か。",animation:"ref_hit",choices:["支配権の指示やパスカウント表示などプレイヤー全員に向けた動作", "特定のプレイヤーへのアウトコールの動作", "ファールの種類を示す動作", "タイムアウトを宣言する動作"],correct:0,rule:"実技統一事項・主審及び副審のコートに正対して行う動作とプレイヤーに向けて行う動作",explain:"支配権の指示やパスカウントの表示などコート全体に向けた動作は「コートに正対して行う動作」。特定プレイヤーへのアウトコール等は「プレイヤーに向けて行う動作」として使い分ける。",category:"jitsugi"},
+  {id:305,title:"プレイヤーへの動作",text:"主審が「プレイヤーに向けて行う動作」に該当するのはどれか。",animation:"ref_hit",choices:["パスカウントの指表示", "支配権の方向指示", "アウトのコールで人差し指で特定プレイヤーを指す", "ファールの種類をコート全体に向けて示す"],correct:2,rule:"実技統一事項・主審及び副審のコートに正対して行う動作とプレイヤーに向けて行う動作",explain:"アウトコールで特定プレイヤーを人差し指で指す動作は「プレイヤーに向けて行う動作」。パスカウント・支配権指示はコートに正対して行う動作。",category:"jitsugi"},
+  {id:306,title:"ヘッドアタック後の報告手順",text:"ヘッドアタックが発生した後、主審はどのような順序で報告・処理を行うか。",animation:"head_attack",choices:["すぐに試合を再開し、後で記録員に報告する", "ヘッドアタックを宣告後、各審判員・コートマスターへ報告を行い、確認後に試合を再開する", "コートマスターに先に報告し、その後審判員に知らせる", "副審が報告を担当し、主審はファールのみ宣告する"],correct:1,rule:"実技統一事項・頭部付近にボールが当たった場合（最終判定がヘッドアタックに至ったとき）",explain:"ヘッドアタック宣告後、主審は各審判員およびコートマスターへの報告を行い、確認後に試合を再開する手順を踏む。",category:"jitsugi"},
+  {id:307,title:"頭部付近への接触の判定",text:"ボールが頭部付近に当たった場合、最終的にヘッドアタックと判定するのは誰か。",animation:"head_attack",choices:["最初に気づいた審判員", "副審", "主審", "コートマスター"],correct:2,rule:"実技統一事項・頭部付近にボールが当たった場合（最終判定がヘッドアタックに至ったとき）",explain:"頭部付近への接触はまず気づいた審判員が合図し、最終的に主審がヘッドアタックかどうかを判定する。最終判定権は主審にある。",category:"jitsugi"},
+  {id:308,title:"指導の手順",text:"主審が「指導」を行う場合の正しい手順はどれか。",animation:"yellow_to_red",choices:["笛を吹いてオフィシャルタイムアウトを宣言し、対象プレイヤーに口頭で指導する", "レッドカードを提示してから指導内容を告げる", "プレイ続行中に走りながら指導する", "コートマスターに依頼して指導してもらう"],correct:0,rule:"実技統一事項・統一基本動作・指導を与える場合",explain:"指導はオフィシャルタイムアウトを宣言し、対象プレイヤーに近づいて口頭で指導する。指導はカードの提示は行わないが記録用紙に記録される。",category:"jitsugi"},
+  {id:309,title:"警告の手順（主審）",text:"主審が「警告（イエローカード）」を宣告する正しい手順はどれか。",animation:"yellow_to_red",choices:["オフィシャルタイムアウトを宣言→対象者に近づく→イエローカード提示→「警告」とコール→記録員に番号を知らせる", "プレイ中にイエローカードを掲げる→コールする", "副審に通達してから主審がカードを提示する", "コートマスターに報告してからカードを提示する"],correct:0,rule:"実技統一事項・統一基本動作・警告イエローカードを提示する手順及び仕方",explain:"警告の手順：①オフィシャルタイムアウト宣言②対象者に近づく③イエローカード提示④「警告」とコール⑤記録員にプレイヤー番号を知らせる。",category:"jitsugi"},
+  {id:310,title:"退場（警告2枚目）の手順",text:"同一セット中に2度目の警告となる場合（退場）の正しい手順はどれか。",animation:"yellow_to_red",choices:["レッドカードのみを提示する", "イエローカードを提示してからレッドカードを提示する", "イエローカードとレッドカードを同時に提示する", "口頭のみで退場を宣告する"],correct:1,rule:"実技統一事項・統一基本動作・退場レッドカードを提示する手順（警告2枚目）",explain:"警告2枚目による退場は、まずイエローカードを提示（警告確定）してからレッドカードを提示する。2枚提示が正しい手順。",category:"jitsugi"},
+  {id:311,title:"退場（一発退場）の手順",text:"暴力行為等による一発退場の場合の正しい手順はどれか。",animation:"yellow_to_red",choices:["レッドカードのみを提示する", "イエローカードを提示してからレッドカードを提示する", "イエローカードとレッドカードを同時に提示する", "口頭のみで退場を宣告する"],correct:0,rule:"実技統一事項・統一基本動作・退場レッドカードを提示する手順（一発退場）",explain:"一発退場（暴力行為・著しいスポーツマンシップ違反等）はレッドカードのみを提示する。イエローカードは提示しない。警告2枚目の退場と手順が異なる点に注意。",category:"jitsugi"},
+  {id:312,title:"失格宣告の手順",text:"「失格」を宣告するときの主審の対応として正しいのはどれか。",animation:"yellow_to_red",choices:["イエローカードを提示してからレッドカードを提示し「失格」とコールする", "レッドカードを提示し「失格」とコールする", "口頭のみで失格を宣告しペナルティーベンチに移動させる", "コートマスターが宣告する"],correct:1,rule:"実技統一事項・統一基本動作・失格を宣告するとき",explain:"失格宣告はレッドカードを提示し「失格」とコールする。失格宣告を受けた者はペナルティーベンチに入り、試合終了後に会場からの退去が言い渡される。",category:"jitsugi"},
+  {id:313,title:"警告・退場時の各審判員の動き",text:"主審が警告・退場を宣告する際、副審と線審はどう動くか。",animation:"yellow_to_red",choices:["副審・線審はその場で静止して待機する", "副審は主審に近づき補佐し、線審は外野プレイヤーを現位置に座らせ内野側に移動する", "副審・線審ともに外野側に移動する", "副審のみが動き、線審は動かない"],correct:1,rule:"実技統一事項・統一基本動作・指導・警告・退場・失格での各審判員の動き",explain:"警告・退場時は副審が主審に近づいて補佐し、線審は外野プレイヤーを現位置に座らせてから内野側に移動する。各審判員が連携して対応する。",category:"jitsugi"},
+  {id:314,title:"セット終了時の手順①",text:"セット終了時に主審が最初に行うことはどれか。",animation:"end_buzzer",choices:["記録員に得点を報告する", "試合終了の笛を吹き終了の動作を行う", "コートチェンジを指示する", "プレイヤーを整列させる"],correct:1,rule:"実技統一事項・統一基本動作・複数セットの試合でセット終了時及び次セット開始前の各審判員の動作",explain:"セット終了時はまず主審が試合終了の笛「ピッピーッ」を吹いて終了の動作を行い、その後内野人数を確認して記録員に報告する。",category:"jitsugi"},
+  {id:315,title:"セット終了時の内野人数確認",text:"セット終了時、主審は内野人数をどのように確認・報告するか。",animation:"end_buzzer",choices:["記録員に口頭のみで報告する", "副審と確認し合った後、手の動作で人数を示しながら記録員に報告する", "コートマスターに報告してから記録員に伝える", "プレイヤーに直接人数を確認する"],correct:1,rule:"実技統一事項・統一基本動作・複数セットの試合でセット終了時及び次セット開始前の各審判員の動作",explain:"セット終了後、主審と副審が人数を確認し合い、主審が手の動作（規定の数の示し方）で人数を示しながら記録員に報告する。",category:"jitsugi"},
+  {id:316,title:"ベンチバックの手順",text:"セット終了後「ベンチバック」のコールをした後、次セット開始までの流れとして正しいのはどれか。",animation:"ref_hit",choices:["ベンチバックコール→コートチェンジ→セットアップ→ジャンプボール", "ベンチバックコール→セットアップ→コートチェンジ→ジャンプボール", "ベンチバックコール→ジャンプボール→セットアップ→コートチェンジ", "ベンチバックコール→各審判員確認→セットアップ→コートチェンジ→ジャンプボール"],correct:3,rule:"実技統一事項・統一基本動作・複数セットの試合でセット終了時及び次セット開始前の各審判員の動作",explain:"ベンチバックコール→各審判員への確認→セットアップ（人数確認）→コートチェンジ→ジャンプボールの流れで次セットを開始する。",category:"jitsugi"},
+  {id:317,title:"線審のOT時の動作",text:"オフィシャルタイムアウトが宣言された際、線審はどう動くか。",animation:"ref_hit",choices:["その場で静止して待機する", "まず外野プレイヤーを現位置に座らせ、次に内野の着座していないプレイヤーがいれば座らせる", "インプレイゾーンに入りプレイヤーを整列させる", "主審のそばに集合する"],correct:1,rule:"実技統一事項・統一基本動作・線審オフィシャルタイムアウト時の動作",explain:"線審はオフィシャルタイムアウト時、まず担当エリアの外野プレイヤーを現位置に座らせる。その後、内野に立っているプレイヤーがいれば座らせる（試合終了時も同様）。",category:"jitsugi"},
+  {id:318,title:"線審のタイムイン時の定位置",text:"タイムイン（試合再開）の際、線審はどこに位置するか。",animation:"flying_throw",choices:["センターライン付近に集合する", "担当するラインの延長線上、コートサイドの定位置に戻る", "主審の後方に並ぶ", "外野エリアの外側に位置する"],correct:1,rule:"実技統一事項・統一基本動作・タイムイン時の線審の定位置",explain:"タイムインの際、線審は各自が担当するラインの延長線上、コートサイドの定位置に戻ってプレイの再開に備える。",category:"jitsugi"},
+  {id:319,title:"副審のアドバンテージ解除",text:"副審がアドバンテージを表示している状態で、ファールされたチームが不利になった場合、副審はどうするか。",animation:"advantage",choices:["副審が自らファールを確定させる", "主審にアドバンテージ解除を促す合図を行い、主審がファールを確定させる", "そのまま腕を上げ続ける", "コートマスターに報告する"],correct:1,rule:"実技統一事項・統一基本動作・副審のアドバンテージについて",explain:"副審がアドバンテージを表示中に不利と判断した場合、主審へ解除の合図を行い、最終的にファールを確定させるのは主審の役割。副審が直接ファールを確定させることはない。",category:"jitsugi"},
+  {id:320,title:"副審のダブルタッチ判定",text:"副審がダブルタッチファールを判定する際の留意点として正しいのはどれか。",animation:"out_player_hit",choices:["アウトコールの後に必ずダブルタッチを確認する", "アウトコールと同時にダブルタッチの動作を行う", "アウト宣告後にボールに触れたかどうか、触れた部位と動作の意図を確認してから判定する", "主審のみが判定できるためダブルタッチは副審は判定しない"],correct:2,rule:"実技統一事項・統一基本動作・副審のダブルタッチファール判定について",explain:"副審がダブルタッチを判定する際は、アウト宣告後にボールに触れたかどうか、触れた部位（手か体か）と意図（故意か否か）を確認してから判定する。",category:"jitsugi"},
+  {id:321,title:"試合開始前の審判確認順序",text:"「ジャンプボール」コール後、主審が各審判員のチェックを行う順序として正しいのはどれか。",animation:"flying_tap",choices:["副審→線審①②③④→計時員の順", "線審①②③④→副審→計時員（記録）の順", "計時員→副審→線審①②③④の順", "記録員→計時員→副審→線審の順"],correct:1,rule:"実技統一事項・統一基本動作・試合開始前の各審判員への確認・ジャンプボールの手順",explain:"「ジャンプボール」コール後のチェック順は線審①②③④→副審→計時員（記録）の順。チェック後すぐ試合が始められるよう、この段階で副審からボールを受け取る。",category:"jitsugi"},
+  {id:322,title:"ジャンプボールのやり直し条件",text:"ジャンプボールをやり直す条件として正しいのはどれか（複数のうち1つを選ぶ）。",animation:"flying_tap",choices:["両方のジャンパーが同時にタップした場合", "トスアップの高さや方向が不適当と主審が判断した場合", "ジャンパーがセンターサークルから出て構えた場合", "ジャンパーが掌でなく拳でタップした場合"],correct:1,rule:"実技統一事項・統一基本動作・ジャンプボールのやり直し",explain:"ジャンプボールのやり直し条件は①トスアップの高さ・方向が不適当と主審が判断した場合、②タップされずに床に接した場合、③タップされないままジャンパーの身体に触れて床に接した場合。",category:"jitsugi"},
+  {id:323,title:"ヘルドボール宣言のタイミング",text:"ヘルドボールを宣言するタイミングとして正しいのはどれか。",animation:"held_ball",choices:["両チームが完全に静止してから宣言する", "占有争いが激しくなる前に宣言する", "主審が2秒数えてから宣言する", "コートマスターの許可を得てから宣言する"],correct:1,rule:"実技統一事項・統一基本動作・ヘルドボールの対応",explain:"審判員は両チームのプレイヤーがボールを占有（コントロール）できない状態となった場合、占有争いが激しくなる前にヘルドボール（オフィシャルタイムアウト）を宣言する。",category:"jitsugi"},
+  {id:324,title:"ヘルドボール後の再開確認",text:"ヘルドボール後にジャンプボールで再開する場合、主審はどのようなことに留意するか。",animation:"held_ball",choices:["ジャンパーの番号は確認しなくてよい", "ジャンパーが同チームにならないよう確認する", "ジャンパーの番号を副審とアイコンタクトで確認する", "コートマスターにジャンパーを指名してもらう"],correct:2,rule:"実技統一事項・統一基本動作・ヘルドボールの対応",explain:"ヘルドボール後のジャンプボール再開時も、ジャンパーの選手番号確認は主審と副審のアイコンタクトで行う。",category:"jitsugi"},
+  {id:325,title:"緊急プレイヤーの交代確認",text:"緊急プレイヤーを出す場合に必要な確認事項はどれか。",animation:"ref_hit",choices:["主審の判断のみで交代を認める", "コートマスターおよび主審の確認を得てから緊急プレイヤーをコートに入れる", "監督の申告だけで交代できる", "副審の確認のみで交代できる"],correct:1,rule:"実技統一事項・統一基本動作・緊急プレイヤーとの交代方法",explain:"緊急プレイヤーはコートマスターおよび主審の確認を得た後にコートに入る。監督の意思だけでは交代できない。",category:"jitsugi"},
+  {id:326,title:"緊急プレイヤー交代後の扱い",text:"緊急プレイヤーと交代した負傷プレイヤーは、そのセット中に復帰できるか。",animation:"ref_hit",choices:["体調が回復すれば復帰できる", "コートマスターが許可すれば復帰できる", "そのセット中は復帰できない（次セットは参加可）", "主審の判断で復帰できる"],correct:2,rule:"第106条・実技統一事項・緊急プレイヤーとの交代方法",explain:"緊急プレイヤーと交代した負傷者はそのセット中は復帰できない。ただし次のセットは試合開始からプレイできる。",category:"jitsugi"},
+  {id:327,title:"アウトプレイ中のプレイヤーへのアタック①",text:"アウトになって外野へ移動中の相手プレイヤーにボールが当たり、アウトになった（一連の動作の結果床に接した）。判定はどうなるか。",animation:"out_player_hit",choices:["アウト（移動中でも体に当たればアウト）", "セーフ（移動中のプレイヤーへの接触は無効）", "ファール（インターフェアー）", "第810条5）を適用し前に触ったプレイヤーの判定による"],correct:3,rule:"実技統一事項・ケーススタディNo1・アウトプレイをしているプレイヤーに対するアタック",explain:"アウトになったプレイヤーが外野移動中にボールが当たった場合、第810条5）を適用し「その前に触ったプレイヤーに対して②③を適用」する。故意に触れた場合はダブルタッチまたはインターフェアー。",category:"jitsugi"},
+  {id:328,title:"アウトプレイ中のプレイヤーへのアタック②",text:"アウトになって外野へ移動中の相手プレイヤーに故意にボールが当たった。判定はどうなるか。",animation:"out_player_hit",choices:["アウト（故意でも移動中は有効）", "セーフ（移動中は無効）", "ファール（ダブルタッチまたはインターフェアー）", "ボールデッド"],correct:2,rule:"実技統一事項・ケーススタディNo1・アウトプレイをしているプレイヤーに対するアタック",explain:"故意にボールに触れた場合はダブルタッチまたはインターフェアーファールとなる（第810条5）ただし書き）。",category:"jitsugi"},
+  {id:329,title:"アウトプレイ中へのヘッドアタック",text:"アウトになって外野へ移動中のプレイヤーの頭部にノーバウンドのボールが直接当たった。ヘッドアタックは適用されるか。",animation:"head_attack",choices:["適用される（頭部への直撃は常にヘッドアタック）", "適用されない（アウトプレイ中のプレイヤーへはヘッドアタックは適用しない）", "主審の判断による", "一発退場が適用される"],correct:1,rule:"実技統一事項・ケーススタディNo1・アウトプレイをしているプレイヤーに対するヘッドアタック",explain:"アウトプレイ（外野移動中）のプレイヤーに対してはヘッドアタックは適用しない。",category:"jitsugi"},
+  {id:330,title:"ラインをまたいでいるプレイヤーへのヘッドアタック",text:"センターラインをまたいで立っているプレイヤーの頭部にボールが直撃した。ヘッドアタックは適用されるか。",animation:"head_attack",choices:["適用される（インプレイ中のプレイヤーへの頭部直撃のため）", "適用されない（ラインをまたいでいるため）", "オーバーラインのみ適用", "主審の判断による"],correct:0,rule:"実技統一事項・ケーススタディNo1・ラインをまたいでいる又は踏んでいるプレイヤーに対するヘッドアタック",explain:"ラインをまたいでいる・踏んでいるプレイヤーはインプレイ中のプレイヤーとして扱われるため、ヘッドアタックは適用される。",category:"jitsugi"},
+  {id:331,title:"ジャンパーアタック例外",text:"ジャンプボール後、相手の内野プレイヤーが第1投目を投球した。そのボールに対しジャンパーが自らアタックコースへ意図的に体を移動させた場合、ジャンパーアタックは適用されるか。",animation:"flying_tap",choices:["適用される（第1投目のアタックは常にジャンパーアタック）", "適用されない（ジャンパーが自ら体を移動させたため例外規定が適用）", "コートマスターの判断による", "主審が危険と判断した場合のみ適用"],correct:1,rule:"実技統一事項・ケーススタディNo2・ジャンプボール後のジャンパーに関わる事象",explain:"相手内野プレイヤーの第1投目に対してジャンパーが意図的に体をアタックコースに移動させた場合は、ジャンパーアタックの例外規定が適用され、ファールにならない。",category:"jitsugi"},
+  {id:332,title:"イリーガル・キャッチの判断",text:"プレイヤーがボールを弾いた（手で突いた）後、そのボールをキャッチした。どのファールが適用されるか。",animation:"hit_to_floor",choices:["ファール（ダブルタッチ）", "ファール（ダブルパス）", "ファール（イリーガル・キャッチ）", "ファール（ホールディング）"],correct:2,rule:"実技統一事項・補足追加事項・イリーガル・キャッチについて",explain:"手・腕・足・頭等でボールを弾いた後にそのボールをキャッチするとイリーガル・キャッチファールとなる（第918条）。偶然ボールが体に当たった場合および外野のワンタッチは除く。",category:"jitsugi"},
+  {id:333,title:"イリーガル・スローの判断",text:"内野プレイヤーが手でボールを弾いてアタックした。どのファールが適用されるか。",animation:"hit_to_floor",choices:["ファール（ダブルタッチ）", "ファール（イリーガル・スロー）", "ファール（ホールディング）", "ファール（オーバーライン）"],correct:1,rule:"実技統一事項・補足追加事項・イリーガル・スローについて",explain:"手・腕・足・頭等でボールを弾いてアタックまたはパスをするとイリーガル・スローファールとなる（第917条）。ただし外野のワンタッチと偶然の接触は除く。",category:"jitsugi"},
+  {id:334,title:"ライン際のインプレイゾーン判断",text:"ライン際でプレイヤーがジャンプしてキャッチし、着地がラインの外側（ボールデッドゾーン）になった。キャッチは有効か。",animation:"overline",choices:["有効（空中でキャッチしたため）", "無効（着地がボールデッドゾーンのため）", "ファール（オーバーライン）", "ファール（アウトプレイ）"],correct:0,rule:"実技統一事項・補足追加事項・ライン際でのインプレイゾーン及びボールデッドゾーンの解釈",explain:"ライン際でのキャッチは着地位置ではなく、キャッチした空中の位置で判断する。空中でインプレイゾーン内でキャッチしていれば、着地がボールデッドゾーンになっても有効。",category:"jitsugi"},
+  {id:335,title:"ライン際の着地とボール保持",text:"ライン際でジャンプしてキャッチし空中でのキャッチは有効だったが、着地がボールデッドゾーンでボールを保持したまま着地した。",animation:"overline",choices:["問題なし（キャッチは有効）", "ファール（オーバーライン・ボールを保持したままボールデッドゾーンに着地）", "アウト・オブ・バーンズ", "ヘルドボール"],correct:1,rule:"実技統一事項・補足追加事項・ライン際でのインプレイゾーン及びボールデッドゾーンの解釈",explain:"空中でのキャッチは有効だが、ボールを保持したまま着地がボールデッドゾーンになるとオーバーラインファールとなる。キャッチの有効性と着地後のボール保持は別々に判断する。",category:"jitsugi"},
+  {id:336,title:"主審と副審の判定分担",text:"センターライン付近のオーバーラインを主に担当するのは誰か。",animation:"overline",choices:["主審", "副審", "センターライン担当の線審", "コートマスター"],correct:1,rule:"実技統一事項・審判統一基本動作と役割・副審",explain:"副審はセンターラインを常に視野に収め、センターライン付近のオーバーライン・ホールディング等を主に担当する。センターラインは副審以外に補佐する審判がいないため特に重要な職務。",category:"jitsugi"},
+  {id:337,title:"線審の主な担当ライン",text:"線審が主に担当する判定事項として正しいのはどれか。",animation:"out_of_bounds",choices:["センターラインのオーバーライン", "アウト・オブ・バーンズ（ワンタッチ・ノータッチ）の判定と外野ラインのオーバーライン", "パスカウントの管理", "警告・退場の宣告"],correct:1,rule:"実技統一事項・審判統一基本動作と役割・線審",explain:"線審の主な担当はアウト・オブ・バーンズ（ワンタッチ・ノータッチ）の判定と外野・サイドライン付近のオーバーライン等。センターラインは副審が担当。",category:"jitsugi"},
+  {id:338,title:"ゲームオフィシャルの定位置",text:"コートマスター・記録員・計時員のプレイヤーズベンチに対する位置関係として正しいのはどれか。",animation:"ref_hit",choices:["コートの内側に位置する", "主審側のサイドライン外に位置する", "副審側のサイドライン外に位置する", "コートの四隅に分散して位置する"],correct:1,rule:"実技統一事項・審判統一基本動作と役割・ゲームオフィシャル",explain:"コートマスター・記録員・計時員（ゲームオフィシャル）は主審側のサイドライン外、プレイヤーズゾーン外に位置する。",category:"jitsugi"},
+  {id:339,title:"フライングスローとアドバンテージ",text:"フライングスローが発生したが、主審がアドバンテージを適用して続行の動作を行った。計時員はどうするか。",animation:"advantage",choices:["時計を止める", "時計をそのまま動かし続ける", "一度止めてからすぐ再開する", "コートマスターの指示を待つ"],correct:1,rule:"第504条・実技統一事項",explain:"フライングスローが発生しても主審がアドバンテージで続行の動作を行った瞬間は、計時員は時計をそのまま動かし続ける（第504条2）③）。",category:"jitsugi"},
+  {id:340,title:"実働制での計時停止タイミング",text:"「実働制」の試合でファールが確定した。計時員はいつ時計を止めるか。",animation:"ref_hit",choices:["主審の笛が鳴った瞬間", "ファール確定時（主審の判定動作が完了した瞬間）", "ボールが床に接した瞬間", "プレイヤーが動きを止めた瞬間"],correct:1,rule:"第504条3）③・実技統一事項",explain:"実働制の試合では、ファールの確定時およびアウト・オブ・バーンズの判定時に計時員は時計を停止する（第504条3）③）。",category:"jitsugi"},
+  {id:341,title:"複数セット時の警告の引き継ぎ",text:"1セット目に警告（イエローカード1枚）を受けたプレイヤーが、2セット目で同様の行為をした。どうなるか。",animation:"yellow_to_red",choices:["2セット目は新たな1枚目として扱う", "1セット目の警告が引き継がれ2枚目となり退場", "コートマスターの判断による", "1セット目と2セット目は独立しているためカウントなし"],correct:0,rule:"審判テキスト第4章・実技統一事項",explain:"警告の累積はそのセット中のみ有効。2セット目に入れば新たな1枚目として扱われる。ただし退場（レッドカード）の効力はその試合中（複数セット全て）に及ぶ点と混同しないよう注意。",category:"jitsugi"},
+  {id:342,title:"退場の引き継ぎ",text:"1セット目にレッドカード（退場）となったプレイヤーは2セット目以降どうなるか。",animation:"yellow_to_red",choices:["2セット目から出場できる", "2セット目以降もペナルティーベンチから出られない", "コートマスターの判断による", "外野プレイヤーとしてのみ参加できる"],correct:1,rule:"第403条・実技統一事項・審判テキスト第4章",explain:"退場の効力はその試合中とするため、複数セットの試合で1セット目に退場となったプレイヤーは2セット目以降もペナルティーベンチから出られない。",category:"jitsugi"},
+  {id:343,title:"成人がいなくなった場合",text:"試合中にチームの成人（監督等）が全員いなくなった場合、そのチームはどうなるか。",animation:"ref_hit",choices:["試合は続行できる", "不完全なチームとなりそのセットの負けとなる。以降の試合にも出場できない", "コートマスターの判断による", "キャプテンが代行すれば続行できる"],correct:1,rule:"第706条④・実技統一事項・統一基本動作・不完全となった場合",explain:"チームに成人がいなくなった時点で不完全なチームとなり、当該チームの負けとなる。そのチームはその大会における以降のセット及び試合には出場できない（第706条④）。",category:"jitsugi"},
+  {id:344,title:"不完全チームの境界人数",text:"コート内プレイヤーが何名以下または何名以上と確認された時点でそのセットは負けとなるか。",animation:"ref_hit",choices:["10名以下または14名以上", "11名以下または13名以上", "9名以下または15名以上", "10名以下または15名以上"],correct:1,rule:"第706条③・実技統一事項・不完全となった場合",explain:"コート内のプレイヤーが11名以下または13名以上と確認された時点でそのセットは負けとなり、内野人数は11対0となる（第706条③）。",category:"jitsugi"},
+  {id:345,title:"審判員がしてはならないこと",text:"審判員がプレイヤー同様してはならないこととして定められているものはどれか。",animation:"ref_hit",choices:["インプレイゾーンに入ること","時計・その他危険物の携帯、ポシェット等の携帯、ボールを足で扱うこと","笛を常に手に持って携帯すること","プレイヤーへの声かけや指導を行うこと"],correct:1,rule:"審判テキスト・審判員の心得",explain:"審判員はプレイヤー同様、①時計・その他危険物を身につけない②ポシェット等は身につけない③ボールは手で扱い足で蹴る等は禁止、とされている。笛は常に口にくわえておくものであり手に持つものではない点も注意。",category:"jitsugi"},
+  {id:346,title:"主審がアウトを宣告できる条件",text:"主審がアウトを宣告するときに必要な条件として正しいのはどれか。",animation:"hit_to_floor",choices:["「アウトかな？」という疑いがあれば宣告できる", "目または耳でアウトを確認してから宣告する", "副審の確認を得てから宣告する", "プレイヤーのアピールを受けてから宣告する"],correct:1,rule:"審判テキスト・主審の留意点・実技統一事項",explain:"主審はアウトを目（視覚）または耳（ボールが当たる音）で確認してから宣告する。「アウトかな？」という疑いだけでは宣告してはならない。",category:"jitsugi"},
+  {id:347,title:"パスカウント表示の義務",text:"パスカウントの表示について正しいのはどれか。",animation:"fivepass",choices:["副審が表示するため主審は表示しなくてよい", "主審は見やすい位置で必ず表示する義務がある", "記録員が表示するため審判員は不要", "プレイヤーから要求があった場合のみ表示する"],correct:1,rule:"第602条⑤・実技統一事項",explain:"パスカウントは主審が見やすい位置で必ず表示しなければならない義務がある（第602条⑤）。これは主審の基本的な職務の一つ。",category:"jitsugi"},
+  {id:348,title:"審判員の笛の使い分け",text:"笛の使い分けについて正しいのはどれか。",animation:"ref_hit",choices:["アウトも試合終了も全て「ピーッ」で統一する", "ピッ（短）・ピーッ（長）・ピッピーッ（短＋長）を場面に応じて使い分ける", "笛の長さに決まりはなく大きく吹けばよい", "笛は試合終了時のみ使用する"],correct:1,rule:"審判テキスト・審判員の心得・実技統一事項",explain:"笛は「ピッ（短く）」「ピーッ（長く）」「ピッピーッ（短く＋長く）」の3種類を、アウト・ファール・試合終了等の場面に応じて使い分ける。全員に分かるように大きく吹くことも重要。",category:"jitsugi"},
+  {id:349,title:"コールの原則",text:"審判員のコール（声）について正しいのはどれか。",animation:"ref_hit",choices:["コールは小声でプレイヤーのみに聞こえればよい", "笛・コール・動作は全ての人に分かるように大きく行う", "コールは日本語でなくてもよい", "主審のみがコールし副審・線審はコールしない"],correct:1,rule:"審判テキスト・審判員の心得・実技統一事項",explain:"笛・コール・動作は全ての人に分かるように大きく行うことが審判員の基本。副審・線審もコールを行う場面がある。",category:"jitsugi"},
+  {id:350,title:"判定に応じた吹笛の留意点",text:"審判員が判定に応じた吹笛の使い分けで留意すべきことは何か。",animation:"ref_hit",choices:["とにかく大きく吹けば種類は問わない", "ピッ・ピーッ・ピッピーッの使い分けに留意し、笛・コール・動作は全員に分かるように行う", "笛は主審のみが吹き、副審・線審は口頭コールのみ", "試合終了の笛はコートマスターが吹く"],correct:1,rule:"審判テキスト・審判員の心得・実技統一事項",explain:"判定に応じた吹笛の使い分け（ピッ・ピーッ・ピッピーッ）に留意することが審判員の心得として明記されている。笛・コール・動作は全ての人に分かるように大きく行う。",category:"jitsugi"},
+];
+
+// カテゴリ別均等出題（20問）
+// 公式ルール:6問 / 審判テキスト:6問 / 実技統一事項:8問
+// 直近に出た問題は除外して重複を防ぐ
+const usedIds = new Set();
+
+function pickScenarios(n) {
+  const shufl = arr => {
+    const a = [...arr];
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  };
+
+  // 未出題を優先、全て出題済みならリセット
+  const fresh = cat => {
+    const pool = allScenarios.filter(s => s.category === cat);
+    const unseen = pool.filter(s => !usedIds.has(s.id));
+    // 未出題が少なくなったらリセット
+    if (unseen.length < (cat === 'jitsugi' ? 8 : 6)) {
+      // このカテゴリの使用済みをリセット
+      pool.forEach(s => usedIds.delete(s.id));
+      return shufl(pool);
+    }
+    return shufl(unseen);
+  };
+
+  const rule    = fresh('rule');
+  const text    = fresh('text');
+  const jitsugi = fresh('jitsugi');
+
+  const picked = shufl([...rule.slice(0,6), ...text.slice(0,6), ...jitsugi.slice(0,8)]);
+
+  // 今回出題したIDを記録
+  picked.forEach(s => usedIds.add(s.id));
+  return picked;
+}
+
+const scenarios = pickScenarios(20);
+
+const animations = {
+  // 右チーム内野→左チーム内野に当てる
+  hit_to_floor: (t) => {
+    const ease=Math.min(t/60,1), bounce=ease<0.7?ease/0.7:1-(ease-0.7)/0.3;
+    const from=getCourtPt(AX.ownM,AY.mid), to=getCourtPt(AX.enyM,AY.mid);
+    return { players:[{...getCourtPt(AX.ownM,AY.mid),team:'red',r:11,label:'赤'},{...getCourtPt(AX.enyM,AY.mid),team:'blue',r:11,label:'青',highlighted:ease>0.5}], ball:{x:from.x+(to.x-from.x)*ease,y:from.y+(to.y-from.y)*ease-16*bounce,r:9} };
+  },
+  // 右チーム外野(下)→左チーム内野A当たり→Bキャッチ
+  assist_catch: (t) => {
+    const ease=Math.min(t/60,1);
+    const from=getCourtPt(AX.ownM,AY.bOL), ptA=getCourtPt(AX.enyR,AY.mid);
+    return { players:[{...getCourtPt(AX.ownM,AY.bOL),team:'red',r:11,label:'外'},{...getCourtPt(AX.enyR,AY.mid),team:'blue',r:11,label:'A',highlighted:ease>0.3&&ease<0.7},{...getCourtPt(AX.enyM,AY.far),team:'blue',r:11,label:'B',highlighted:ease>0.65}], ball:ease<0.65?{x:from.x+(ptA.x-from.x)*ease,y:from.y+(ptA.y-from.y)*ease-12*Math.sin(ease*Math.PI),r:9}:null };
+  },
+  // センターライン踏んで投球（右チームがセンターを越える）
+  overline: (t) => {
+    const ease=Math.min(t/50,1);
+    const from=getCourtPt(AX.center - 0.3,AY.mid), to=getCourtPt(AX.enyM,AY.mid);
+    return { players:[{...getCourtPt(AX.center - 0.3,AY.mid),team:'red',r:11,label:'赤',highlighted:ease>0.2},{...getCourtPt(AX.enyM,AY.mid),team:'blue',r:11,label:'青'}], ball:{x:from.x+(to.x-from.x)*ease,y:from.y+(to.y-from.y)*ease,r:9} };
+  },
+  // ボールがボールデッドゾーンへ
+  out_of_bounds: (t) => {
+    // 右チーム外野(右側赤)からボールを投げ、左端ボールデッドゾーンへ
+    const ease = Math.min(t / 65, 1);
+    const from = getCourtPt(AX.rOF, AY.center);   // 右チーム外野
+    const to   = getCourtPt(1,      AY.center);    // 左端ボールデッドゾーン
+    return {
+      players: [{ ...from, team:'red', r:11, label:'右外野' }],
+      ball: { x: from.x+(to.x-from.x)*ease, y: from.y+(to.y-from.y)*ease, r:9 }
+    };
+  },
+  // 右チーム外野→左チーム外野へのボール（外野同士）
+  outfield_to_outfield: (t) => {
+    const ease = Math.min(t / 60, 1);
+    const bounce = Math.sin(ease * Math.PI) * 20;
+    const from = getCourtPt(AX.lOF, AY.center);   // 右チーム外野（左側赤エリア）
+    const to   = getCourtPt(AX.rOF, AY.center);   // 左チーム外野（右側赤エリア）
+    return {
+      players: [
+        { ...getCourtPt(AX.lOF, AY.center), team:'red',  r:11, label:'右外野', highlighted: ease < 0.1 },
+        { ...getCourtPt(AX.rOF, AY.center), team:'blue', r:11, label:'左外野', highlighted: ease > 0.8 },
+      ],
+      ball: { x: from.x+(to.x-from.x)*ease, y: from.y+(to.y-from.y)*ease - bounce, r:9 }
+    };
+  },
+  // 5秒保持
+  keepforfive: (t) => {
+    const pt=getCourtPt(AX.ownM, AY.mid);
+    return { players:[{...pt,team:'blue',r:11,label:'青',highlighted:t>30}], ball:{x:pt.x,y:pt.y-14,r:9} };
+  },
+  // 頭部への直撃
+  head_attack: (t) => {
+    const ease=Math.min(t/55,1);
+    const from=getCourtPt(AX.ownM,AY.bOL), to=getCourtPt(AX.enyL,AY.far);
+    return { players:[{...getCourtPt(AX.ownM,AY.bOL),team:'red',r:11,label:'外'},{...getCourtPt(AX.enyL,AY.far),team:'blue',r:11,label:'青',highlighted:ease>0.6}], ball:{x:from.x+(to.x-from.x)*ease,y:from.y+(to.y-from.y)*ease-8*Math.sin(ease*Math.PI),r:9} };
+  },
+  // ファイブパス（内野↔外野 5回）
+  fivepass: (t) => {
+    // 右チーム: 内野(x=17~23m)↔外野(x=25~29m) の5回パス
+    // ownL=17m, ownM=20m, ownR=23m → 右チーム内野
+    // rOF=27.5m → 右チーム外野（右側赤エリア）
+    const pts=[
+      getCourtPt(AX.ownL, AY.near),   // ①右チーム内野
+      getCourtPt(AX.rOF,  AY.near),   // ②右チーム外野
+      getCourtPt(AX.ownR, AY.center), // ③右チーム内野
+      getCourtPt(AX.rOF,  AY.far),    // ④右チーム外野
+      getCourtPt(AX.ownM, AY.far),    // ⑤右チーム内野
+    ];
+    const step=Math.floor(t/18)%pts.length, frac=t/18-Math.floor(t/18);
+    const from=pts[step], to=pts[(step+1)%pts.length];
+    // 奇数インデックス(1,3)=右チーム外野, 偶数インデックス(0,2,4)=右チーム内野
+    const labels = ['内①','外②','内③','外④','内⑤'];
+    return {
+      players: pts.map((p,i) => ({
+        ...p, r:10,
+        team: 'red',
+        label: labels[i],
+        highlighted: i === step || i === (step+1)%pts.length
+      })),
+      ball: { x:from.x+(to.x-from.x)*frac, y:from.y+(to.y-from.y)*frac, r:9 }
+    };
+  },
+  // 外野→内野復帰
+  return_to_inner: (t) => {
+    // フェーズ1(t=0~44): 左チーム外野(右側赤)→右チーム内野にボール投げて当てる
+    // フェーズ2(t=45~89): 左チーム外野が黄色エリア(右端外)を通って左チーム内野へ移動
+    //   経路: 右外野 → 右端黄色(x=29,y=10) → 右端黄色(x=29,y=10上) → 左チーム内野
+    const phase1 = t < 45;
+    const e1 = Math.min(t / 44, 1);
+    const e2 = Math.min((t - 45) / 44, 1);
+    const ofPos    = getCourtPt(AX.rOF,  AY.center);  // 左チーム外野（右側赤エリア）
+    const ownPos   = getCourtPt(AX.ownM, AY.mid);     // 右チーム内野（当てられる側）
+    const enyPos   = getCourtPt(AX.enyM, AY.mid);     // 左チーム内野（移動先）
+    // 移動経路: 右外野 → 右端黄色通過 → 左チーム内野
+    // 黄色エリア経由: x=29(右端外)を通ってからenyPosへ
+    const via      = getCourtPt(29, AY.center);        // 右端黄色エリア通過点
+    // e2を2区間に分割: 0~0.4=右外野→黄色, 0.4~1=黄色→左チーム内野
+    const seg1 = Math.min(e2 / 0.4, 1);
+    const seg2 = Math.max((e2 - 0.4) / 0.6, 0);
+    const moveX = seg2 > 0 ? via.x + (enyPos.x - via.x)*seg2 : ofPos.x + (via.x - ofPos.x)*seg1;
+    const moveY = seg2 > 0 ? via.y + (enyPos.y - via.y)*seg2 : ofPos.y + (via.y - ofPos.y)*seg1;
+    const ballX = ofPos.x + (ownPos.x - ofPos.x) * e1;
+    const ballY = ofPos.y + (ownPos.y - ofPos.y) * e1;
+    return {
+      players: [
+        { x: phase1 ? ofPos.x : moveX, y: phase1 ? ofPos.y : moveY,
+          team:'blue', r:11, label:'左外野', highlighted: !phase1 && e2 > 0.3 },
+        { ...ownPos, team:'red', r:11, label:'右内', highlighted: !phase1 },
+      ],
+      ball: phase1 ? { x: ballX, y: ballY, r:9 } : null
+    };
+  },
+  // ボールが審判に当たる
+  ref_hit: (t) => {
+    const ease=Math.min(t/55,1);
+    const from=getCourtPt(AX.ownM,AY.near), refBase=getCourtPt(AX.center,AY.bSL), refPos={x:refBase.x,y:refBase.y+18};
+    return { players:[{...getCourtPt(AX.ownM,AY.near),team:'blue',r:11,label:'青'}], ball:{x:from.x+(refPos.x-from.x)*ease,y:from.y+(refPos.y-from.y)*ease,r:9} };
+  },
+  // ヘルドボール
+  held_ball: (t) => {
+    const ptR=getCourtPt(AX.center - 0.5,AY.mid), ptB=getCourtPt(AX.center + 0.5,AY.mid);
+    return { players:[{...ptR,team:'blue',r:11,label:'赤',highlighted:true},{...ptB,team:'red',r:11,label:'青',highlighted:true}], ball:{x:(ptR.x+ptB.x)/2,y:(ptR.y+ptB.y)/2-12,r:9} };
+  },
+  // フライングタップ
+  flying_tap: (t) => {
+    const ptR=getCourtPt(AX.center - 0.8,AY.mid), ptB=getCourtPt(AX.center + 0.8,AY.mid), cc=getCourtPt(AX.center,AY.mid), up=Math.max(0,1-t/40);
+    return { players:[{...ptR,team:'red',r:11,label:'赤',highlighted:true},{...ptB,team:'blue',r:11,label:'青'}], ball:{x:cc.x,y:cc.y-28-up*18,r:9} };
+  },
+  // フライングスロー
+  flying_throw: (t) => {
+    const ease=Math.min(t/50,1);
+    const from=getCourtPt(AX.ownM,AY.mid), to=getCourtPt(AX.enyM,AY.mid);
+    return { players:[{...getCourtPt(AX.ownM,AY.mid),team:'blue',r:11,label:'青',highlighted:ease<0.3}], ball:{x:from.x+(to.x-from.x)*ease,y:from.y+(to.y-from.y)*ease,r:9} };
+  },
+  // アウト後移動中に当たる
+  out_player_hit: (t) => {
+    const ease=Math.min(t/60,1);
+    const from=getCourtPt(AX.enyM,AY.mid), to=getCourtPt(AX.enyM,AY.bOL);
+    const bf=getCourtPt(AX.ownM,AY.near), bt=getCourtPt(AX.enyL,AY.near);
+    return { players:[{x:from.x+(to.x-from.x)*ease,y:from.y+(to.y-from.y)*ease,team:'blue',r:11,label:'移動中'}], ball:{x:bf.x+(bt.x-bf.x)*ease,y:bf.y+(bt.y-bf.y)*ease,r:9} };
+  },
+  // 警告→退場
+  yellow_to_red: (t) => {
+    const pt=getCourtPt(AX.ownM,AY.mid);
+    return { players:[{...pt,team:t<40?'red':'blue',r:11,label:'警告',highlighted:true}], ball:null };
+  },
+  // ダブルパス
+  double_pass: (t) => {
+    const ease=Math.min(t/50,1);
+    const from=getCourtPt(AX.ownL,AY.near), to=getCourtPt(AX.ownR,AY.far);
+    return { players:[{...getCourtPt(AX.ownL,AY.near),team:'red',r:11,label:'A'},{...getCourtPt(AX.ownR,AY.far),team:'red',r:11,label:'B',highlighted:ease>0.5}], ball:{x:from.x+(to.x-from.x)*ease,y:from.y+(to.y-from.y)*ease,r:9} };
+  },
+  // 髪の毛に掠る
+  hair_touch: (t) => {
+    const ease=Math.min(t/55,1);
+    const from=getCourtPt(AX.ownM,AY.bOL), to=getCourtPt(AX.enyL,AY.far);
+    return { players:[{...getCourtPt(AX.ownM,AY.bOL),team:'red',r:11,label:'赤'},{...getCourtPt(AX.enyL,AY.far),team:'blue',r:11,label:'青'}], ball:{x:from.x+(to.x-from.x)*ease,y:from.y+(to.y-from.y)*ease,r:9} };
+  },
+  // 静止ボール
+  still_ball: (t) => {
+    const pt=getCourtPt(AX.ownM,AY.mid);
+    return { players:[{...getCourtPt(AX.ownR,AY.near),team:'blue',r:11,label:'青',highlighted:t>40}], ball:{x:pt.x,y:pt.y,r:9} };
+  },
+  // 試合終了ブザーと同時投球
+  end_buzzer: (t) => {
+    const ease=Math.min(t/55,1);
+    const from=getCourtPt(AX.ownL,AY.near), to=getCourtPt(AX.enyR,AY.far);
+    return { players:[{...getCourtPt(AX.ownL,AY.near),team:'red',r:11,label:'赤'},{...getCourtPt(AX.enyR,AY.far),team:'blue',r:11,label:'青',highlighted:ease>0.7}], ball:{x:from.x+(to.x-from.x)*ease,y:from.y+(to.y-from.y)*ease,r:9} };
+  },
+  // アドバンテージ
+  advantage: (t) => {
+    const ease=Math.min(t/55,1);
+    const from=getCourtPt(AX.center - 0.3,AY.mid), to=getCourtPt(AX.enyR,AY.mid);
+    return { players:[{...getCourtPt(AX.center - 0.3,AY.mid),team:'red',r:11,label:'赤'},{...getCourtPt(AX.enyR,AY.mid),team:'blue',r:11,label:'A'},{...getCourtPt(AX.enyL,AY.far),team:'blue',r:11,label:'B',highlighted:ease>0.5}], ball:{x:from.x+(to.x-from.x)*ease,y:from.y+(to.y-from.y)*ease,r:9} };
+  },
+  // 外野→内野への不正移動
+  illegal_move: (t) => {
+    const ease=Math.min(t/60,1);
+    const from=getCourtPt(AX.ownM,AY.bOL), to=getCourtPt(AX.ownM,AY.mid);
+    return { players:[{x:from.x+(to.x-from.x)*ease,y:from.y+(to.y-from.y)*ease,team:'blue',r:11,label:'外野',highlighted:ease>0.4}], ball:null };
+  }
+};
+
+// ============================================================
+// ゲームロジック
+// ============================================================
+let currentIndex = 0, score = 0, total = 0, answered = false;
+let shuffled = [];
+let animFrame = null, animT = 0;
+
+function shuffle(arr) {
+  const a=[...arr];
+  for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}
+  return a;
+}
+
+function startGame() {
+  document.getElementById('start-screen').style.display = 'none';
+  shuffled = pickScenarios(20);
+  currentIndex = 0; score = 0; total = 0;
+  questionLog = [];
+  showScenario();
+}
+
+function showScenario() {
+  answered = false;
+  // バナーを隠す
+  document.getElementById('result-banner').style.display = 'none';
+  document.getElementById('score-bar').style.top = '0';
+  document.getElementById('main').style.paddingTop = '';
+  const s = shuffled[currentIndex % shuffled.length];
+  document.getElementById('q-num').textContent = (currentIndex % scenarios.length) + 1;
+  document.getElementById('q-total').textContent = 20;
+  document.getElementById('q-score').textContent = score;
+  document.getElementById('scenario-text').textContent = s.text;
+  document.getElementById('result-panel').style.display = 'none';
+  document.getElementById('next-btn').style.display = 'none';
+
+  // 審判動作問題（id≥201）はコートを隠してアイコンパネルを表示
+  const isRefAction = s.id >= 201;
+  document.getElementById('court-wrap').style.display = isRefAction ? 'none' : 'block';
+  document.getElementById('referee-panel').style.display = isRefAction ? 'block' : 'none';
+  if (isRefAction) {
+    cancelAnimationFrame(animFrame);
+    // 問題カテゴリに応じたアイコンと説明を設定
+    const refIcons = {
+      'whistle': {icon:'🏁', label:'吹笛・コール'},
+      'card':    {icon:'🟨', label:'警告・退場'},
+      'action':  {icon:'🙋', label:'審判の動作'},
+      'flow':    {icon:'📋', label:'試合の手順'},
+      'signal':  {icon:'✋', label:'シグナル・ジェスチャー'},
+    };
+    // animation名から表示アイコンを選択
+    const iconMap = {
+      'yellow_to_red': {icon:'🟨🟥', label:'警告・退場の手順'},
+      'flying_tap':    {icon:'🏀', label:'ジャンプボールの手順'},
+      'flying_throw':  {icon:'✋', label:'試合再開の手順'},
+      'overline':      {icon:'🚫', label:'ファール宣告の手順'},
+      'head_attack':   {icon:'⚠️', label:'ヘッドアタック宣告'},
+      'advantage':     {icon:'👆', label:'アドバンテージの動作'},
+      'fivepass':      {icon:'🖐', label:'パスカウントの表示'},
+      'double_pass':   {icon:'↔️', label:'ファール宣告の動作'},
+      'held_ball':     {icon:'🤝', label:'ヘルドボールの処理'},
+      'out_of_bounds': {icon:'➡️', label:'アウト・オブ・バーンズ'},
+      'end_buzzer':    {icon:'⏱️', label:'試合終了の手順'},
+      'ref_hit':       {icon:'👨‍⚖️', label:'審判の役割・手順'},
+      'hit_to_floor':  {icon:'👨‍⚖️', label:'審判の判定・手順'},
+    };
+    const info = iconMap[s.animation] || {icon:'👨‍⚖️', label:'審判の動作・手順'};
+    document.getElementById('ref-icon').textContent = info.icon;
+    document.getElementById('ref-label').textContent = info.label;
+  } else {
+    runAnimation(s.animation);
+  }
+
+  const choicesDiv = document.getElementById('choices');
+  choicesDiv.innerHTML = '';
+  s.choices.forEach((c, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'choice-btn';
+    btn.textContent = c;
+    btn.onclick = () => judge(i === s.correct, btn, choicesDiv, s);
+    choicesDiv.appendChild(btn);
+  });
+}
+
+function judge(isCorrect, clickedBtn, choicesDiv, s) {
+  if (answered) return;
+  answered = true;
+  total++;
+  if (isCorrect) score++;
+  document.getElementById('q-score').textContent = score;
+
+  Array.from(choicesDiv.children).forEach((btn, i) => {
+    btn.disabled = true;
+    if (i === s.correct) btn.classList.add('correct');
+  });
+  if (!isCorrect) clickedBtn.classList.add('wrong');
+
+  // 正誤バナーを上部に表示
+  const banner = document.getElementById('result-banner');
+  const bannerText = document.getElementById('banner-text');
+  const bannerSub = document.getElementById('banner-sub');
+  banner.className = isCorrect ? 'correct-banner' : 'wrong-banner';
+  bannerText.textContent = isCorrect ? '✅ 正解！' : '❌ 不正解';
+  bannerSub.textContent = isCorrect ? 'よくできました' : '正解は緑色のボタンを確認';
+  banner.style.display = 'block';
+  // バナーの高さを取得してscore-barを押し下げる
+  requestAnimationFrame(() => {
+    const h = banner.offsetHeight;
+    document.getElementById('score-bar').style.top = h + 'px';
+  });
+  document.getElementById('main').style.paddingTop = '70px';
+
+  // 問題ログに記録
+  questionLog.push({
+    id: s.id,
+    text: s.text,
+    rule: s.rule,
+    answer: s.choices[s.correct],
+    correct: isCorrect
+  });
+
+  const rp = document.getElementById('result-panel');
+  rp.className = isCorrect ? 'correct-panel' : 'wrong-panel';
+  rp.style.display = 'block';
+  document.getElementById('result-title').textContent = isCorrect ? '✅ 正解！' : '❌ 不正解';
+  document.getElementById('result-rule').textContent = '根拠: ' + s.rule;
+  document.getElementById('result-explain').textContent = s.explain;
+
+  const isLast = (currentIndex + 1 >= shuffled.length);
+  const nextBtn = document.getElementById('next-btn');
+  nextBtn.textContent = isLast ? '結果を見る 📊' : '次の問題へ →';
+  nextBtn.style.display = 'block';
+}
+
+// 問題ごとの正誤を記録
+let questionLog = [];
+
+function nextScenario() {
+  currentIndex++;
+  if (currentIndex >= shuffled.length) {
+    showResultScreen();
+    return;
+  }
+  showScenario();
+}
+
+function showResultScreen() {
+  document.getElementById('result-screen').style.display = 'block';
+
+  document.getElementById('result-score-display').textContent = score + ' / ' + shuffled.length;
+
+  const pct = score / shuffled.length;
+  let rank, color;
+  if (pct === 1)        { rank = '🏆 パーフェクト！　完璧な判定力です！'; color = '#f4a261'; }
+  else if (pct >= 0.8)  { rank = '🥇 優秀！　ほぼ完璧です！'; color = '#f4a261'; }
+  else if (pct >= 0.6)  { rank = '🥈 合格水準　もう少しで完璧！'; color = '#aaa'; }
+  else if (pct >= 0.4)  { rank = '🥉 もう少し　復習して再チャレンジ！'; color = '#e07b54'; }
+  else                  { rank = '📚 要復習　ルールブックを確認しよう'; color = '#e05454'; }
+  const rankEl = document.getElementById('result-rank');
+  rankEl.textContent = rank;
+  rankEl.style.color = color;
+
+  const list = document.getElementById('result-list');
+  list.innerHTML = '';
+  questionLog.forEach(function(item) {
+    const div = document.createElement('div');
+    div.style.cssText = 'background:' + (item.correct ? '#1a3a1a' : '#3a1a1a') + ';border-radius:8px;padding:10px 14px;border-left:4px solid ' + (item.correct ? '#4caf50' : '#e05454') + ';';
+    div.innerHTML =
+      '<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">' +
+        '<span style="font-size:1.1rem;">' + (item.correct ? '✅' : '❌') + '</span>' +
+        '<span style="color:#aaa;font-size:0.8rem;">Q' + String(item.id).padStart(3,'0') + ' ' + item.rule + '</span>' +
+      '</div>' +
+      '<div style="color:#ddd;font-size:0.88rem;margin-bottom:4px;">' + item.text + '</div>' +
+      (!item.correct ? '<div style="color:#f4a261;font-size:0.82rem;">✔ 正解: ' + item.answer + '</div>' : '');
+    list.appendChild(div);
+  });
+}
+
+function retryGame() {
+  document.getElementById('result-screen').style.display = 'none';
+  questionLog = [];
+  shuffled = pickScenarios(20);
+  currentIndex = 0; score = 0; total = 0;
+  showScenario();
+}
+
+function backToStart() {
+  document.getElementById('result-screen').style.display = 'none';
+  document.getElementById('start-screen').style.display = 'flex';
+  questionLog = [];
+}
+
+function runAnimation(name) {
+  cancelAnimationFrame(animFrame);
+  animT = 0;
+  function loop() {
+    animT++;
+    const fn = animations[name] || animations['hit_to_floor'];
+    const state = fn(animT % 90);
+    drawCourt(state ? state.players : null, state ? state.ball : null);
+    animFrame = requestAnimationFrame(loop);
+  }
+  loop();
+}
+
+// 初期コート描画
+drawCourt(null, null);
+</script>
+</body>
+</html>
